@@ -129,6 +129,12 @@ def convert(markdown: str, lang: str) -> str:
 			listItems.append((ordered or unordered).group(1))
 			continue
 
+		# 列表项的续行（手工折行）：Markdown 允许后续行缩进继续上一项，
+		# 不能把它拆成新段落，否则整段粗体/链接会被截断。
+		if listTag and listItems:
+			listItems[-1] += " " + stripped
+			continue
+
 		flushList()
 		paragraph.append(stripped)
 

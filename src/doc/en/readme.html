@@ -16,9 +16,8 @@
 <p>When using, always set videos to full-screen mode as it mimics human visual perception. Larger text yields better recognition results, though accuracy isn't perfect. For optimal performance:</p>
 <ul>
 <li>Enlarge subtitle fonts when possible</li>
-<li>Use high-resolution displays</li>
+<li>Use high-resolution displays The OCR engine isn't flawless and may struggle with certain graphics.</li>
 </ul>
-<p>The OCR engine isn't flawless and may struggle with certain graphics.</p>
 <p>Beyond subtitles, it can monitor screen text that isn't directly accessible, like video game menus. However, it cannot recognize highlighted text selections.</p>
 <h1>How do I use it?</h1>
 <p>To start with default settings: Press &lt;kbd&gt;NVDA+ALT+N&lt;/kbd&gt;. LION will perform full-screen OCR every 1 second and only speak when text changes.</p>
@@ -125,7 +124,7 @@
 </table>
 <p>Both add-ons can be installed together because their IDs, package names and configuration sections differ; the shared default gesture needs rebinding.</p>
 <h2>OCR method</h2>
-<p>The first named group in the settings panel, <strong>OCR method</strong>, chooses the OCR backend; exactly one is active:</p>
+<p>The first named group in the settings panel, <strong>OCR method</strong>, chooses the OCR backend; exactly one is active. The drop-down inside is labelled <strong>Method:</strong>.</p>
 <table>
 <thead>
 <tr>
@@ -148,28 +147,56 @@
 </tbody>
 </table>
 <ul>
-<li>After choosing, <strong>only</strong> the matching backend group is shown: "External PaddleOCR service" for the external mode, or</li>
-</ul>
-<p>the read-only "Built-in RapidOCR" status, <strong>Refresh status</strong> and <strong>Advanced...</strong> button for the built-in mode; the other group is hidden entirely (not merely disabled).</p>
-<ul>
-<li>The two modes <strong>never fall back automatically</strong>: a built-in failure only announces 906/907. Switch back to</li>
-</ul>
-<p>"External PaddleOCR" yourself when you need the external service.</p>
-<ul>
+<li>The panel has five named groups: <strong>OCR method / Current backend / OCR engine parameters / OCR regions / Speech and filters</strong>. The "Current backend" group shows only the selected backend: "External PaddleOCR service" in external mode or "Built-in RapidOCR" in built-in mode; the other group is hidden entirely and the layout re-tightens, so <strong>no blank space</strong> is left (it is not merely disabled).</li>
+<li>The two modes <strong>never fall back automatically</strong>: a built-in failure only announces 906/907. Switch back to "External PaddleOCR" yourself when you need the external service.</li>
 <li>A switch takes effect as soon as the settings are saved; no NVDA restart is needed.</li>
-<li>LION itself still supports NVDA 2026.1 minimum; the built-in mode needs 2026.3+, so on 2026.1/2026.2 only the</li>
+<li>LION itself still supports NVDA 2026.1 minimum; the built-in mode needs 2026.3+, so on 2026.1/2026.2 only the external mode is available.</li>
 </ul>
-<p>external mode is available.</p>
 <h2>Built-in RapidOCR</h2>
 <p>With <strong>Built-in RapidOCR</strong> selected the group is read-only; there is no model picker:</p>
 <ul>
-<li><strong>Status line</strong>: "Not detected.", "Ready (detection: ...; recognition: ...)." or "Not ready (missing models or disabled)."</li>
-<li><strong>Change the models and language in Settings → RapidOCR.</strong> LION never writes rapidocr-nvda's configuration and does</li>
+<li><strong>Status line</strong>: exactly one of the five states below, each with a next-step hint:</li>
 </ul>
-<p>not choose a model per call (in RapidOCR's official usage the model and language are constructor parameters, not per-call parameters).</p>
+<table>
+<thead>
+<tr>
+<th>Status line</th>
+<th>Meaning</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Not detected.</td>
+<td>No rapidocr-nvda service found</td>
+<td>Install and enable rapidocr-nvda (NVDA 2026.3+ required) and press <strong>Refresh status</strong>; <strong>Advanced...</strong> is disabled and the parameter summary hidden while missing</td>
+</tr>
+<tr>
+<td>Unable to read the RapidOCR status.</td>
+<td>Reading its status raised an error or returned empty</td>
+<td>Press <strong>Refresh status</strong> again; if it persists, check the NVDA log</td>
+</tr>
+<tr>
+<td>RapidOCR is disabled in its settings.</td>
+<td>The service is disabled in rapidocr-nvda's own settings</td>
+<td>Enable the service in Settings → RapidOCR and press <strong>Refresh status</strong></td>
+</tr>
+<tr>
+<td>Not ready: no usable detection or recognition model.</td>
+<td>No usable detection or recognition model</td>
+<td>Import or select models in Settings → RapidOCR and press <strong>Refresh status</strong></td>
+</tr>
+<tr>
+<td>Ready (detection: ...; recognition: ...).</td>
+<td>Ready for offline OCR</td>
+<td>Change the models and language in Settings → RapidOCR</td>
+</tr>
+</tbody>
+</table>
 <ul>
-<li><strong>Refresh status</strong> re-reads rapidocr-nvda's readiness and current models and speaks the result.</li>
-<li><strong>Advanced...</strong> opens the advanced-parameter dialog for the 19 caller parameters (see "Advanced parameters").</li>
+<li><strong>Change the models and language in Settings → RapidOCR.</strong> LION never writes rapidocr-nvda's configuration and does not choose a model per call (in RapidOCR's official usage the model and language are constructor parameters, not per-call parameters).</li>
+<li><strong>Refresh status</strong> re-reads rapidocr-nvda's readiness and current models. After clicking, the status line shows and speaks "Reading status..." and the button is disabled; on success the state and hint above are shown, on failure it shows "Failed to read the RapidOCR status: ..." with a hint to check the NVDA log, and the button is re-enabled.</li>
+<li><strong>Advanced...</strong> opens the advanced-parameter dialog for the 19 caller parameters (see "Advanced parameters"). It is disabled when rapidocr-nvda is not detected, and the parameter summary is hidden.</li>
 </ul>
 <p>Error codes:</p>
 <table>
@@ -224,49 +251,24 @@
 </table>
 <p>Rules:</p>
 <ul>
-<li>The official RapidOCR parameter name is shown in brackets after each label (for example <code>Global.max_side_len</code>);</li>
-</ul>
-<p>official names are not translated so they can be matched against RapidOCR's documentation.</p>
-<ul>
-<li>A value of <strong>-1</strong>, or <strong>"Follow official"</strong> for a switch/enumeration, means <strong>the parameter is not sent</strong>, so RapidOCR</li>
-</ul>
-<p>uses its official default; only non-default values are stored in the configuration.</p>
-<ul>
-<li>The basic items (<strong>minimum recognition score</strong>, <strong>detection longest side</strong>, <strong>request timeout</strong>) live in the settings</li>
-</ul>
-<p>panel and are not repeated here; minimum score and detection longest side apply to both OCR methods (the built-in mode passes them to RapidOCR as <code>textScore</code> / <code>detLimitSideLen</code>), and request timeout is the maximum wait for one built-in recognition.</p>
-<ul>
+<li>The official RapidOCR parameter name is shown in brackets after each label (for example <code>Global.max_side_len</code>); official names are not translated so they can be matched against RapidOCR's documentation.</li>
+<li>A value of <strong>-1</strong>, or <strong>"Follow official"</strong> for a switch/enumeration, means <strong>the parameter is not sent</strong>, so RapidOCR uses its official default; only non-default values are stored in the configuration.</li>
+<li>The basic items (<strong>minimum recognition score</strong>, <strong>detection longest side</strong>, <strong>request timeout</strong>) live in the settings panel and are not repeated here; minimum score and detection longest side apply to both OCR methods (the built-in mode passes them to RapidOCR as <code>textScore</code> / <code>detLimitSideLen</code>), and request timeout is the maximum wait for one built-in recognition.</li>
 <li>If RapidOCR's own advanced parameters lock the same item, <strong>RapidOCR wins</strong> (documented public behaviour).</li>
-<li>The dialog has "Restore all official defaults", standard OK/Cancel, <strong>Esc cancels and Enter confirms</strong>, and focuses</li>
+<li>The dialog has "Restore all official defaults", standard OK/Cancel, <strong>Esc cancels and Enter confirms</strong>, and focuses the first item when opened.</li>
+<li>Changing advanced parameters can make RapidOCR rebuild its engine (it caches at most 2 instances), so <strong>the first load of a model can be slow</strong>; the 15-second default request timeout normally covers it.</li>
 </ul>
-<p>the first item when opened.</p>
-<ul>
-<li>Changing advanced parameters can make RapidOCR rebuild its engine (it caches at most 2 instances), so **the first</li>
-</ul>
-<p>load of a model can be slow**; the 15-second default request timeout normally covers it.</p>
 <h2>Interface and accessibility</h2>
 <p>This release rebuilds every panel around how NVDA screen-reader users actually navigate, following rapidocr-nvda's accessibility rules:</p>
 <ul>
-<li><strong>Named groups</strong>: the settings panel is split into "OCR method / External PaddleOCR service / Built-in RapidOCR /</li>
-</ul>
-<p>Recognition parameters / OCR regions / Speech" (five groups in lite, which has no "Speech"), and NVDA announces the group names; <strong>switching the OCR method shows only the active backend group and hides the other one entirely</strong> (not just disabled), so screen-reader users do not have to wade through a block of greyed-out controls; the region editor is grouped too (Basic / Crop area / De-duplication).</p>
-<ul>
-<li><strong>Preceding labels</strong>: every input control has a static text label before it, so tabbing reads "label + control type"</li>
-</ul>
-<p>instead of just "edit box".</p>
-<ul>
+<li><strong>Named groups</strong>: the settings panel is split into five named groups — "OCR method / Current backend (external PaddleOCR service or built-in RapidOCR, only one shown) / OCR engine parameters / OCR regions / Speech and filters" — and NVDA announces the group names; <strong>switching the OCR method shows only the active backend group and hides the other one entirely with a re-tightened layout</strong> (not merely disabled, and no blank space is left); the region editor is grouped too (Basic / Crop area / De-duplication).</li>
+<li><strong>Preceding labels</strong>: every input control has a static text label before it, so tabbing reads "label + control type" instead of just "edit box".</li>
 <li><strong>Tabs</strong>: the advanced-parameter dialog uses four tabs; tab names are readable and tab order follows the visual order.</li>
-<li><strong>Standard dialog buttons</strong>: standard OK/Cancel; <strong>Esc closes and Enter confirms</strong>; the initial focus is the first</li>
+<li><strong>Standard dialog buttons</strong>: standard OK/Cancel; <strong>Esc closes and Enter confirms</strong>; the initial focus is the first meaningful control (the name field in the region editor, the first item in the advanced dialog).</li>
+<li><strong>No composite controls</strong>: <code>wx.SpinCtrlDouble</code> and <code>wx.DirPickerCtrl</code> (whose internal HWND breaks label association) are no longer used, and <code>SetName()</code> is not used as a label; decimal parameters are text fields validated on save.</li>
+<li><strong>Mnemonics</strong>: labels carry a shortcut letter (for example "Method:", "Region list:" and "Announce errors once"); the Chinese translation shows the letter in brackets, so NVDA reads the letter instead of "Alt+character".</li>
+<li>These rules are guarded by the accessibility static checks (<code>tests/test_accessibility.py</code>, plus the mnemonic check in <code>tests/test_manifest_and_config.py</code>) run with the full suite before a release.</li>
 </ul>
-<p>meaningful control (the name field in the region editor, the first item in the advanced dialog).</p>
-<ul>
-<li><strong>No composite controls</strong>: <code>wx.SpinCtrlDouble</code> and <code>wx.DirPickerCtrl</code> (whose internal HWND breaks label association)</li>
-</ul>
-<p>are no longer used, and <code>SetName()</code> is not used as a label; decimal parameters are text fields validated on save.</p>
-<ul>
-<li>These rules are guarded by the accessibility static checks (<code>tests/test_accessibility.py</code>) run with the full suite</li>
-</ul>
-<p>before a release.</p>
 <h2>Running the external OCR service (External PaddleOCR only)</h2>
 <p>The default <strong>External PaddleOCR</strong> method needs a PaddleOCR HTTP service. A local service is recommended: latency is lower and the token stays local. The examples below use <code>http://127.0.0.1:23353</code>; replace these values with those of the deployment.</p>
 <p>The service decides which endpoints exist; these are common examples, not fixed parts of the add-on:</p>
@@ -407,25 +409,23 @@
 <p>Recommendation: leave it off; turn it on when you have two or three areas that sit <strong>close together</strong> and capture time seems to be the bottleneck, then compare the actual latency before deciding. Even with it on, a failed union capture or crop falls back to per-area captures automatically, so no information is lost.</p>
 <h2>Configuration profiles</h2>
 <ul>
-<li><strong>NVDA 2026.3 or later</strong>: this add-on's settings are <strong>always stored in the base configuration</strong> and do not follow</li>
+<li><strong>NVDA 2026.3 or later</strong>: this add-on's settings are <strong>always stored in the base configuration</strong> and do not follow configuration profiles or triggers. Switching a profile does not change speech behaviour, and saving settings writes only to the base <code>nvda.ini</code>.</li>
+<li>After the first install/upgrade, <strong>restart NVDA</strong> to switch to this global mode. Values this add-on previously saved into a profile are ignored; save the settings again if needed.</li>
+<li><strong>NVDA 2026.1/2026.2</strong>: the API does not exist, so the add-on still follows the active profile; edit settings under the base configuration (with no profile active).</li>
 </ul>
-<p>configuration profiles or triggers. Switching a profile does not change speech behaviour, and saving settings writes only to the base <code>nvda.ini</code>.</p>
-<ul>
-<li>After the first install/upgrade, <strong>restart NVDA</strong> to switch to this global mode. Values this add-on previously</li>
-</ul>
-<p>saved into a profile are ignored; save the settings again if needed.</p>
-<ul>
-<li><strong>NVDA 2026.1/2026.2</strong>: the API does not exist, so the add-on still follows the active profile; edit settings</li>
-</ul>
-<p>under the base configuration (with no profile active).</p>
 <h2>Settings</h2>
-<p>The settings panel is organised into named groups: <strong>OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters / OCR regions / Speech</strong> (five groups in lite, which has no "Speech"). <strong>Only the backend group of the active OCR method is shown</strong>: the external mode shows the service settings and "Test / get models"; the built-in mode shows the status, "Refresh status" and "Advanced...". The OCR method, the built-in status and the advanced parameters are described above; the region list is under "OCR areas", de-duplication under "De-duplication", queued speech and merged capture in the two sections above, and profiles in the previous section. The remaining settings are listed here.</p>
+<p>The settings panel is organised into five named groups: <strong>OCR method / Current backend / OCR engine parameters / OCR regions / Speech and filters</strong>. "Current backend" shows only the group of the active OCR method: "External PaddleOCR service" in external mode or "Built-in RapidOCR" in built-in mode. The OCR method, the built-in status and the advanced parameters are described above; the region list is under "OCR areas", de-duplication under "De-duplication", queued speech and merged capture in the two sections above, and profiles in the previous section. The remaining settings are listed here.</p>
 <h3>OCR method (choose one)</h3>
+<p>The drop-down is labelled <strong>Method:</strong>.</p>
 <ul>
 <li><strong>External PaddleOCR</strong> (default) — uses the external OCR service; identical to 3.3.8.</li>
-<li><strong>Built-in RapidOCR</strong> — calls rapidocr-nvda inside NVDA, fully offline; the group shows the models and readiness</li>
+<li><strong>Built-in RapidOCR</strong> — calls rapidocr-nvda inside NVDA, fully offline; the group shows the models and readiness read-only, <strong>Refresh status</strong> updates them, and <strong>Advanced...</strong> adjusts the 19 caller parameters (see "Advanced parameters").</li>
 </ul>
-<p>read-only, and <strong>Advanced...</strong> adjusts the 19 caller parameters (see "Advanced parameters").</p>
+<h3>Current backend</h3>
+<ul>
+<li><strong>External PaddleOCR service</strong> — see below.</li>
+<li><strong>Built-in RapidOCR</strong> — see "Built-in RapidOCR" above.</li>
+</ul>
 <h3>External PaddleOCR service</h3>
 <ol>
 <li><strong>OCR service URL</strong> — base address only, for example <code>http://127.0.0.1:23353</code>; do not append an endpoint.</li>
@@ -433,22 +433,24 @@
 <li><strong>Service token</strong> — the token issued by the deployment; masked, and empty sends no authorization header.</li>
 <li><strong>Image format</strong> — <code>JPEG</code> (default, smaller and faster) or <code>PNG</code> (lossless, larger and slower).</li>
 <li><strong>Return visualisation image (slow)</strong> — off by default; drawing and encoding make it substantially slower.</li>
-<li><strong>Test / get models</strong> — health, model list, token check and a fast-endpoint recognition test in one click.</li>
+<li><strong>Test / get models</strong> — health, model list, token check and a fast-endpoint recognition test in one click. The result area below the button starts as "Not tested yet." and the result is shown directly below the button (and spoken).</li>
 </ol>
-<h3>Built-in RapidOCR</h3>
-<p>The read-only status line, <strong>Refresh status</strong> and the <strong>Advanced...</strong> button; <strong>change the models and language in Settings → RapidOCR</strong>. Error codes 906/907 are described under "Built-in RapidOCR".</p>
-<h3>Recognition parameters</h3>
+<h3>OCR engine parameters</h3>
 <ol>
-<li><strong>OCR interval (ms)</strong> — 100 ms to 10 s. With several areas the times add up; a cycle that overruns starts the next immediately, and cycles never overlap.</li>
-<li><strong>Request timeout (ms)</strong> — default 15000; raise it for a slow or busy external service, or for the maximum wait for one built-in RapidOCR recognition.</li>
 <li><strong>Minimum recognition score (%)</strong> — default 0; raising it discards low-confidence text. The external service filters again; the built-in mode passes it to RapidOCR as <code>textScore</code>.</li>
 <li><strong>Detection longest side (0 = default)</strong> — 0 uses the server configuration (external) or the RapidOCR default (built-in).</li>
+<li><strong>Request timeout (ms)</strong> — default 15000; raise it for a slow or busy external service, or for the maximum wait for one built-in RapidOCR recognition.</li>
+</ol>
+<h3>OCR regions</h3>
+<p>The list is preceded by the label <strong>Region list:</strong>; the list, the add/edit/remove and move up/down buttons and <strong>Merge region capture</strong> are described under "OCR areas" and "Merge region capture".</p>
+<h3>Speech and filters</h3>
+<ol>
 <li><strong>Default text similarity threshold (%)</strong> — default 50; the default for Classic. Each area can override it in the editor (see "De-duplication"). Text is spoken when similarity is <strong>below</strong> the threshold, so a lower value is stricter; it only affects Classic, not "Read once when stable", "Read as it grows" or "Off".</li>
+<li><strong>OCR interval (ms)</strong> — 100 ms to 10 s. With several areas the times add up; a cycle that overruns starts the next immediately, and cycles never overlap.</li>
 <li><strong>Regular expression filters (one per line)</strong> — matches are removed from the result, for example to suppress a watermark. Lines are joined into one before filtering, so <code>^</code> and <code>$</code> do not match an individual line; use a plain keyword such as <code>Sponsored</code> or <code>[^\s]*keyword[^\s]*</code>; leftover whitespace is collapsed.</li>
 <li><strong>Announce errors once</strong> — on by default; a failure is announced once per area and then only logged.</li>
+<li><strong>Queue speech</strong> — off by default; when on, every changed area is queued in list order (see "Queued speech").</li>
 </ol>
-<h3>OCR regions and speech</h3>
-<p>The "OCR regions" group contains the region list and <strong>Merge region capture</strong> (see "OCR areas" and "Merge region capture"); the "Speech" group contains <strong>Queue speech</strong> (see "Queued speech").</p>
 <h2>Performance reference</h2>
 <p>Reference environment: 3840×2160; the values are indicative and depend on the hardware and service.</p>
 <table>
@@ -491,28 +493,13 @@
 <p>These values are for the external PaddleOCR service. The built-in RapidOCR runs inside the NVDA process: its latency depends on the CPU, the image size and the selected models, and the first call also has to load the models, so it can be noticeably slower at first.</p>
 <h2>Known limitations</h2>
 <ul>
-<li><strong>The external service is required in External PaddleOCR mode</strong> — with the service down, nothing can be recognised;</li>
-</ul>
-<p>each area announces one error and then logs.</p>
-<ul>
-<li><strong>Built-in mode never falls back</strong> — a built-in RapidOCR failure only announces 906/907; switch to External</li>
-</ul>
-<p>PaddleOCR manually instead of waiting for an automatic fallback.</p>
-<ul>
-<li><strong>Built-in mode depends on a third-party add-on</strong> — NVDA 2026.3+ plus rapidocr-nvda (currently 0.5.0, service API v1);</li>
-</ul>
-<p>models and language can only be changed in Settings → RapidOCR, and parameters locked by RapidOCR's own advanced settings win over LION.</p>
-<ul>
-<li><strong>Advanced parameters can rebuild the RapidOCR engine</strong> — it caches at most 2 engine instances, so the first model</li>
-</ul>
-<p>load after a change can be slow; the default 15-second request timeout covers it.</p>
-<ul>
+<li><strong>The external service is required in External PaddleOCR mode</strong> — with the service down, nothing can be recognised; each area announces one error and then logs.</li>
+<li><strong>Built-in mode never falls back</strong> — a built-in RapidOCR failure only announces 906/907; switch to External PaddleOCR manually instead of waiting for an automatic fallback.</li>
+<li><strong>Built-in mode depends on a third-party add-on</strong> — NVDA 2026.3+ plus rapidocr-nvda (currently 0.5.0, service API v1); models and language can only be changed in Settings → RapidOCR, and parameters locked by RapidOCR's own advanced settings win over LION.</li>
+<li><strong>Advanced parameters can rebuild the RapidOCR engine</strong> — it caches at most 2 engine instances, so the first model load after a change can be slow; the default 15-second request timeout covers it.</li>
 <li><strong>Text order</strong> — lines are joined in detection order, not guaranteed reading order. Use <code>/layout-parsing</code> for whole documents.</li>
 <li><strong>No document parsing</strong> — whole-page to Markdown is a different pipeline; use <code>/layout-parsing</code>.</li>
-<li><strong>Some parameters do not apply to <code>/layout-parsing</code></strong> — detection longest side and minimum recognition score are</li>
-</ul>
-<p>decided by the server; use what your service provides.</p>
-<ul>
+<li><strong>Some parameters do not apply to <code>/layout-parsing</code></strong> — detection longest side and minimum recognition score are decided by the server; use what your service provides.</li>
 <li><strong>More areas cost more time</strong> — each adds its own capture and OCR request; check only the areas needed.</li>
 </ul>
 <h2>Troubleshooting</h2>
@@ -550,7 +537,19 @@
 </tr>
 <tr>
 <td>Built-in status says "Not detected."</td>
-<td>NVDA did not load rapidocr-nvda, or its version is below the requirement (NVDA 2026.3+)</td>
+<td>NVDA did not load rapidocr-nvda, or its version is below the requirement (NVDA 2026.3+); <strong>Advanced...</strong> is disabled in that state</td>
+</tr>
+<tr>
+<td>Built-in status says "RapidOCR is disabled in its settings."</td>
+<td>Enable the service in Settings → RapidOCR and press <strong>Refresh status</strong></td>
+</tr>
+<tr>
+<td>Built-in status says "Not ready: no usable detection or recognition model."</td>
+<td>Import or select detection/recognition models in Settings → RapidOCR, then press <strong>Refresh status</strong></td>
+</tr>
+<tr>
+<td>Built-in status says "Unable to read the RapidOCR status."</td>
+<td>Press <strong>Refresh status</strong> to retry; if it persists, check the NVDA log (rapidocr-nvda's status call raised an error or returned nothing)</td>
 </tr>
 <tr>
 <td>Built-in recognition is slow / very slow the first time</td>

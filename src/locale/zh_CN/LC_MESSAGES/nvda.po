@@ -201,7 +201,7 @@ msgstr "检测最长边（0=默认）："
 
 #: globalPlugins/lion/lionGui.py
 msgid "Announce &errors once"
-msgstr "错误只提示&一次"
+msgstr "错误只提示一次(&E)"
 
 #: globalPlugins/lion/lionGui.py
 msgid "OCR &interval (ms):"
@@ -712,6 +712,63 @@ msgstr "刷新状态(&R)"
 #: src/globalPlugins/lion/lionGui.py
 msgid "Read the built-in RapidOCR status and current models again."
 msgstr "重新读取内置 RapidOCR 的状态与当前模型。"
+
+# ---- 3.3.9: 分组整理与状态提示 ----
+#: src/globalPlugins/lion/lionGui.py
+msgid "&Method:"
+msgstr "方式(&M)："
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "&Region list:"
+msgstr "区域列表(&R)："
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "OCR engine parameters"
+msgstr "识别引擎参数"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Speech and filters"
+msgstr "朗读与过滤"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Not tested yet."
+msgstr "尚未测试。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Reading status..."
+msgstr "正在读取状态…"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Failed to read the RapidOCR status: %s"
+msgstr "读取 RapidOCR 状态失败：%s"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "RapidOCR is disabled in its settings."
+msgstr "RapidOCR 已在设置中禁用。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Not ready: no usable detection or recognition model."
+msgstr "未就绪：没有可用的检测或识别模型。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Unable to read the RapidOCR status."
+msgstr "无法读取 RapidOCR 状态。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Install and enable the rapidocr-nvda add-on to use built-in OCR."
+msgstr "安装并启用 rapidocr-nvda 插件后可使用内置识别。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Enable the service in Settings → RapidOCR."
+msgstr "在 设置 → RapidOCR 中启用服务。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Import or select models in Settings → RapidOCR."
+msgstr "在 设置 → RapidOCR 中导入或选择模型。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Check the NVDA log for details."
+msgstr "详细信息请查看 NVDA 日志。"
 
 #: src/globalPlugins/lion/lionGui.py
 msgid "External PaddleOCR service"

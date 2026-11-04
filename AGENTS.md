@@ -313,6 +313,7 @@ Get-FileHash -Algorithm SHA256 dist\LION-modified-<version>.nvda-addon, dist\LIO
 | 包级用例全被 skip | 先打包；`dist/` 没有当前版本产物时产物用例整体跳过 |
 | 打包体检失败提示 `__pycache__` | 删除 `src/**/__pycache__`；测试与打包时设置 `PYTHONDONTWRITEBYTECODE=1` |
 | 中文乱码/翻译缺失 | 改 `.po` 后重编 `.mo`；确认 `Project-Id-Version` 与覆盖测试 |
+| 读屏把快捷键读成 Alt+汉字 | `.po` 的 `&` 必须放在 ASCII 字母前（如 `错误只提示一次(&E)`、`方式(&M)：`），不能紧跟汉字/全角字符；改完重编 `.mo` 并跑 `test_manifest_and_config.testNoMnemonicBeforeChinese` |
 | 文档测试报徽章/旧声明失败 | 按第 7 节修正，不得恢复旧声明 |
 | 版本断言失败 | 按第 8 节全量同步版本号与测试常量 |
 | tag 与提交不一致 / 哈希变化 | amend 后重打 tag，重新生成 source zip 与 `SHA256SUMS.txt` |

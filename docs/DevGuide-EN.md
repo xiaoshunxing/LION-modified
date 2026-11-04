@@ -391,8 +391,9 @@ inside the NVDA process:
 - Public surface: `service.apiVersion` (v1), `service.getStatus()`,
   `service.recognize(image, params=..., timeout=...)`.
 - `getStatus()` supplies `enabled` / `ready` / `models[]` (`task=det/rec`, `usable`) / `engine.models` selection;
-  `rapidOcrInfo()` normalises it to `installed/apiVersion/enabled/ready/models/selection/available` — read-only and
-  never raises.
+  `rapidOcrInfo()` normalises it to `installed/apiVersion/enabled/ready/statusOk/models/selection/available` —
+  read-only and never raises. `statusOk` is `False` when `getStatus()` raised, returned a non-dict or returned an
+  empty dict, so the panel can show "Unable to read the RapidOCR status." instead of a wrong "not ready".
 - `recognize()` takes a PIL image directly from LION (no encoding, no network) plus optional `params`, and returns
   `lines[{text,score,...}]`.
 - Error mapping: `TIMEOUT` → 903; `NOT_READY` → **906** (built-in OCR unavailable);
@@ -486,7 +487,7 @@ CODE_LOCAL_UNAVAILABLE = 906 / CODE_LOCAL_MODEL = 907
 normalizeBaseUrl / splitServiceUrl / composeUrl / parseModelList / parseOpenApiModels   # existing since 3.3.5–3.3.6
 normalizeBackend(raw) -> "service" | "builtin"        # unknown values fall back to service
 getRapidOcrService() -> service | None                # builtins._rapidOcrService / sys.modules["rapid_ocr_service"]
-rapidOcrInfo() -> {installed, apiVersion, enabled, ready, models, selection, available}
+rapidOcrInfo() -> {installed, apiVersion, enabled, ready, statusOk, models, selection, available}
 class HttpOcrClient: encodeImage / runImage / runBytes / parseResult / listModels / verifyToken / testConnection
 class RapidOcrClient: params() / runImage / runBytes / lastError / isAvailable     # 3.3.9
 buildClient(cfg) -> HttpOcrClient | RapidOcrClient    # 3.3.9
@@ -498,6 +499,9 @@ buildClient(cfg) -> HttpOcrClient | RapidOcrClient    # 3.3.9
   basic items (`textScore`/`detLimitSideLen` are written only when > 0).
 - Built-in error mapping: `TIMEOUT` → 903; `NOT_READY` → 906; `NO_MODEL`/`MODEL_INVALID`/`VERIFY_FAILED` → 907;
   anything else → 904; a missing service object → 906.
+- `rapidOcrInfo()`'s `statusOk` is `True` when a non-empty status was read; it is `False` (with `installed=True`)
+  when `getStatus()` raised, returned a non-dict or returned an empty dict, so the panel can tell "not ready" apart
+  from "cannot read the status".
 - `buildClient()` is the only selection point: an invalid or missing `backend` falls back to `service`, so old
   configurations keep their behaviour.
 
@@ -580,13 +584,39 @@ officialName(key) -> official parameter name
 
 ### `lionGui.py`
 
-- `LIONSettingsPanel`: named groups (`wx.StaticBoxSizer`) in order: OCR method / External PaddleOCR service /
-  Built-in RapidOCR / Recognition parameters / OCR regions / Speech (lite has no Speech group); inputs use
-  `addLabeledControl` / `associateElements` so they always have a preceding label.
-- OCR method (`wx.Choice`): External PaddleOCR / Built-in RapidOCR; on switch, `_setGroupVisible()` **shows only the
-  active backend group and hides the other one entirely** (not a per-control disable). The built-in group shows
-  `ocrClient.rapidOcrInfo()` read-only (models and readiness), a **Refresh status** button and an **Advanced...** button
-  that opens `BuiltinAdvancedDialog`; the two backends own their own actions and result areas.
+- `LIONSettingsPanel`: five named groups (`wx.StaticBoxSizer`, in UI order):
+  1. OCR method (`OCR method`): drop-down labelled `&Method:`, External PaddleOCR / Built-in RapidOCR, with a
+     description line below;
+  2. Current backend: `External PaddleOCR service` and `Built-in RapidOCR` — **only one is visible at a time**;
+     `_setGroupVisible()` hides the other as a whole via `sizer.GetContainingSizer().Show(sizer, visible)` +
+     `Layout()`, **not** `ShowItems(False)` (which leaves about 24 px of blank space);
+  3. OCR engine parameters: minimum recognition score, detection longest side, request timeout;
+  4. OCR regions (full edition `OCR regions`: `&Region list:` label, add/edit/remove/move buttons, merged capture;
+     lite `OCR area`: target + four crops);
+  5. Speech and filters (`Speech and filters`): default similarity threshold, OCR interval, regex filters,
+     `Announce &errors once`, queue speech (lite has no queue speech).
+- `_builtinState(info)` maps `rapidOcrInfo()` to `(state, status, hint)`; the state table:
+
+| state | Trigger | Status line | Hint |
+|---|---|---|---|
+| `missing` | `installed` is false | Not detected. | Install and enable rapidocr-nvda; Advanced is disabled and the summary hidden |
+| `broken` | `statusOk=False` | Unable to read the RapidOCR status. | Check the NVDA log |
+| `disabled` | `enabled=False` | RapidOCR is disabled in its settings. | Enable the service in Settings → RapidOCR |
+| `no_models` | no usable det/rec and both `available`/`ready` false | Not ready: no usable detection or recognition model. | Import or select models in Settings → RapidOCR |
+| `ready` | `available` or `ready` | Ready (detection: ...; recognition: ...). | Change the models and language in Settings → RapidOCR |
+
+  `_applyBuiltinState()` updates the status line and hint, disables **Advanced...** when `missing` and hides the
+  parameter summary when `missing`.
+- Built-in status texts: "Not detected." / "Unable to read the RapidOCR status." / "RapidOCR is disabled in its
+  settings." / "Not ready: no usable detection or recognition model." / "Ready (detection: ...; recognition: ...).";
+  the matching next-step hints are documented in the four manuals.
+- "Refresh status" (`onRefreshBuiltin`): first sets the status line to `Reading status...` and speaks it with
+  `ui.message`, disables the button, reads `rapidOcrInfo()` on a background thread, and returns to the UI thread
+  through `wx.CallAfter` → `_applyBuiltinProbeResult()`; a failure shows `Failed to read the RapidOCR status: %s`
+  plus a hint to check the NVDA log, and the button is re-enabled.
+- "Test / get models" (`onTestAndDiscover`): belongs to the external group only; the result area starts as
+  `Not tested yet.`, and `setTestResult()` writes the result directly below the button and speaks it; all network
+  probing runs on a **background thread** (2.5 s per step at most, about 10 s worst case).
 - The area list uses `nvdaControls.AutoWidthColumnCheckListCtrl` (shipped by NVDA, accessible, Space toggles the
   check box, notifies through `wx.EVT_CHECKLISTBOX`, `CheckedItems` / `CheckItem` read and write state).
 - Buttons: Enable all / Disable all / Add… / Edit… / Remove / Move up / Move down; `EVT_LIST_ITEM_ACTIVATED`
@@ -599,11 +629,9 @@ officialName(key) -> official parameter name
 - `getRegions()` syncs the check boxes into the model before saving; `onSave()` writes the `regions` JSON
   (including each area's `classicThreshold`), `mergeCapture`, `queueSpeech`, `backend` and `builtinAdvanced`; the
   panel's global control is labelled "Default text similarity threshold (%)".
-- "Test / get models" (`onTestAndDiscover`): belongs to the external group only; the health probe, the model list, the
-  token check and the recognition test all run on a **background thread** (2.5 s per step at most, about 10 s worst
-  case) and report back to the UI thread through `wx.CallAfter`; the main thread is no longer frozen by network requests.
-- "Refresh status" (`onRefreshBuiltin`): belongs to the built-in group only; it reads `rapidOcrInfo()` on a background
-  thread, updates the built-in status line and speaks it, without writing the external result text.
+- **Mnemonic rule**: English msgids mark the mnemonic with `&`; in the Chinese `.po` msgstr the `&` must also be
+  placed before an ASCII letter (`方式(&M)：`, `区域列表(&R)：`, `错误只提示一次(&E)`), never before a CJK
+  character, otherwise NVDA reads "Alt+character".
 
 ## 6. Settings and measurements
 
@@ -715,9 +743,17 @@ from the test run is the source of truth, so no hard-coded total lives here. Eve
 label; the settings panel and advanced-parameter tabs must use `wx.StaticBoxSizer` named groups; the advanced dialog
 must have a 4-page `wx.Notebook` + `CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId` + initial focus;
 list controls must be preceded by `StaticText`; labels must go through `addLabeledControl`/`associateElements`;
-switching the OCR method must use `_setGroupVisible` to hide the inactive backend group (not merely disable it), and
-the old `_serviceInputs`/`testBuiltin` code must not come back.
-It runs with the full suite; there is no separate command.
+switching the OCR method must use `_setGroupVisible` to hide the inactive backend group (not merely disable it) and
+must really collapse it via `GetContainingSizer()` + `container.Show(sizer, visible)`; the group titles must be
+`OCR engine parameters` / `Speech and filters` (the old `Recognition parameters` / `Speech` must not come back);
+the built-in status model must contain `_builtinState`, `_applyBuiltinState`, `builtinHintText`,
+`BUILTIN_STATUS_READING`, `BUILTIN_STATUS_FAILED` and `NOT_TESTED`; the old `_serviceInputs`/`testBuiltin` code must
+not come back. It runs with the full suite; there is no separate command.
+
+**Localisation rule check in `test_manifest_and_config.py`**: `testNoMnemonicBeforeChinese` flags any
+`msgstr "…&<CJK>"` in either `.po` — the `&` must sit before an ASCII letter (for example `错误只提示一次(&E)`).
+The same test also requires the 3.3.9 UI strings (`&Method:`, `&Region list:`, `OCR engine parameters`,
+`Speech and filters`, `Not tested yet.`, the five status texts and hints) in both the sources and the `.po`.
 
 **How the plugin is tested without NVDA**: `test_plugin_integration.py` replaces
 `gui`/`wx`/`api`/`ui`/`tones`/`speech`/`scriptHandler`/`globalPluginHandler`/`screenCurtain`/`locationHelper`/`PIL`
@@ -938,7 +974,7 @@ hand-typed path or full URL is stored verbatim.
 - `ocrClient.py`: `normalizeServiceBase` / `normalizeModel` / `composeUrl` / `splitServiceUrl` /
   `parseModelList` / `parseOpenApiModels` / `openapiUrl` / `_getJson`; `HttpOcrClient(..., model=)`, `listModels()`,
   `verifyToken()`, the VL branch of `parseResult()`. 3.3.9 adds `normalizeBackend()` / `getRapidOcrService()` /
-  `rapidOcrInfo()` / `RapidOcrClient` / `buildClient()` and the 906/907 constants.
+  `rapidOcrInfo()` (with `statusOk`) / `RapidOcrClient` / `buildClient()` and the 906/907 constants.
 - `__init__.py`: `model` added to `confspec` (14 entries in 3.3.6), `serviceUrl` default is now a base address,
   `ensureServiceMigrated()`, `makeOcrClient()` passes `model`; 3.3.9 adds `backend`/`builtinAdvanced` and routes
   `makeOcrClient()` through `buildClient()`.
@@ -983,7 +1019,7 @@ Sources live in `variants/lite/src/` and are based on the single-area, near-orig
 | Settings | **19**: the 17 keys of 3.3.7 + `backend`/`builtinAdvanced` (3.3.9); `serviceUrl` defaults to `http://127.0.0.1:23353` |
 | Shared modules | the **same sources** as the full edition: `ocrClient.py`, `builtinParams.py`, `advancedDialog.py`; no copy in the lite source tree |
 | Behaviour | one area (target + four-way crop), classic similarity de-duplication, no queue, no per-area strategies; OCR method / advanced parameters match the full edition |
-| UI | five named groups (OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters / OCR areas) + model/endpoint combo box + "Test / get models" button |
+| UI | five named groups (OCR method / Current backend / OCR engine parameters / OCR area / Speech and filters) + model/endpoint combo box + "Test / get models" button |
 
 Build with `scripts/build_addon.ps1 -Variant lite`: it copies the full edition's `ocrClient.py`,
 `builtinParams.py` and `advancedDialog.py` into a temporary staging (`build/lite/globalPlugins/lionlite/`) before
@@ -1076,8 +1112,10 @@ Since 3.3.8:
 
 - `getRapidOcrService()` probes `builtins._rapidOcrService`, then
   `sys.modules["rapid_ocr_service"].getService()`; any failure returns `None` and never raises.
-- `rapidOcrInfo()` is the read-only status (`installed/apiVersion/enabled/ready/models/selection/available`) used by
-  the panel; it neither writes rapidocr-nvda's config nor triggers recognition.
+- `rapidOcrInfo()` is the read-only status (`installed/apiVersion/enabled/ready/statusOk/models/selection/available`)
+  used by the panel; `statusOk=False` means `getStatus()` raised, returned a non-dict or returned an empty dict, so
+  the panel shows "Unable to read the RapidOCR status." instead of a false "not ready". It neither writes
+  rapidocr-nvda's config nor triggers recognition.
 - `RapidOcrClient(timeout, score_thresh, det_limit_side_len, advanced)`: `params()` merges `builtinAdvanced` with the
   basic items (`textScore`/`detLimitSideLen` are written only when > 0) and calls
   `service.recognize(image, params=params or None, timeout=self.timeout)`; exceptions map to 906/907/903/904.
@@ -1097,15 +1135,28 @@ Since 3.3.8:
 
 ### 12.4 UI and accessibility rules
 
-- Settings panel named groups: OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters /
-  OCR regions / Speech (five for lite).
+- Settings panel named groups (five, identical in the full edition and lite): OCR method / Current backend (external
+  PaddleOCR service or built-in RapidOCR, only one shown) / OCR engine parameters / OCR regions (lite: OCR area) /
+  Speech and filters. Control labels: `&Method:`, `&Region list:`.
+- **Switching the OCR method hides the inactive backend group as a whole** via `_setGroupVisible()`:
+  `sizer.GetContainingSizer().Show(sizer, visible)` + `Layout()` (not `ShowItems(False)`, which leaves about 24 px
+  of blank space); the external group keeps "Test / get models" and its result text (initially "Not tested yet."),
+  the built-in group keeps "Refresh status" and "Advanced...".
+- The five built-in states are mapped by `_builtinState()` to `(state, status, hint)`:
+  `missing / broken / disabled / no_models / ready`; `_applyBuiltinState()` controls the status line, the hint, the
+  Advanced button (disabled when `missing`) and the parameter summary (hidden when `missing`); a refresh first shows
+  and speaks "Reading status..." and a failure shows "Failed to read the RapidOCR status: ...".
 - Region editor groups: Basic / Crop area / De-duplication; the advanced-parameter dialog has 4 tabs.
 - Every input has a preceding `wx.StaticText` label (`addLabeledControl`/`associateElements`); `SetName()` is not
   used as a label.
 - Dialogs use `CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId`: Esc cancels, Enter confirms, initial
   focus on the first item.
 - `wx.SpinCtrlDouble`/`wx.DirPickerCtrl` are banned; decimal parameters use `wx.TextCtrl` validated/clamped on save.
-- `tests/test_accessibility.py` static-checks these rules; the four manuals and this guide document them.
+- **Mnemonics**: English msgids mark the mnemonic with `&`; in the Chinese `.po` msgstr the `&` must be before an
+  ASCII letter (`方式(&M)：`, `区域列表(&R)：`, `错误只提示一次(&E)`), never before a CJK character, otherwise NVDA
+  reads "Alt+character".
+- `tests/test_accessibility.py` and `test_manifest_and_config.testNoMnemonicBeforeChinese` static-check these rules;
+  the four manuals and this guide document them.
 
 ### 12.5 rapidocr-nvda is untouched
 
@@ -1197,9 +1248,10 @@ Since 3.3.8:
    `builtinParams.PARAM_GROUPS`, `advancedDialog.py`, both `confspec`/`SPEC` pairs and the lite staging; extend
    `test_builtin_params.py`, `test_ocr_client.py`, `test_plugin_integration.py`; update the four manuals and this
    guide. **Do not modify rapidocr-nvda itself.**
-8. Changing the UI? Follow the accessibility rules in §12.4 (named groups, preceding labels, standard buttons, no
-   composite controls), update the `.po` and rebuild the `.mo`, run `tests/test_accessibility.py`, and rebuild both
-   bundles.
+8. Changing the UI? Follow the accessibility rules in §12.4 (five named groups, preceding labels, standard buttons,
+   no composite controls, whole-group show/hide via `containingSizer.Show`, five built-in states), update the `.po`
+   (the `&` goes before an ASCII letter) and rebuild the `.mo`, run `tests/test_accessibility.py` /
+   `test_manifest_and_config`, and rebuild both bundles.
 9. Bumping the version? Update `manifest.ini` `version` (it names the artifact), both manifests, the locale
    manifests, the manuals, README/CHANGELOG/release-notes and `test_package.EXPECTED_VERSION`.
 10. After packaging, record the SHA256 and size, and ship `tests/artifacts/build-report.json`.

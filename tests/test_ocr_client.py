@@ -881,6 +881,7 @@ class RapidOcrDiscoveryTests(unittest.TestCase):
 		self.assertEqual(info["apiVersion"], 1)
 		self.assertTrue(info["enabled"])
 		self.assertTrue(info["available"])
+		self.assertTrue(info["statusOk"])
 		self.assertEqual(info["selection"]["rec"], "rec.onnx")
 		self.assertEqual(len(info["models"]), 2)
 
@@ -904,6 +905,7 @@ class RapidOcrDiscoveryTests(unittest.TestCase):
 		info = ocrClient.rapidOcrInfo()
 		self.assertTrue(info["installed"])
 		self.assertFalse(info["available"])
+		self.assertFalse(info["statusOk"])
 
 
 class RapidOcrClientTests(unittest.TestCase):

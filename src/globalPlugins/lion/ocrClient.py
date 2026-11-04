@@ -222,6 +222,7 @@ def rapidOcrInfo() -> dict:
 	* ``installed``：服务对象是否存在；
 	* ``apiVersion``：服务 API 版本（缺失按 1）；
 	* ``enabled`` / ``ready``：rapidOcr 设置里是否启用 / 引擎是否已加载；
+	* ``statusOk``：是否成功从 rapidOcr 读取到状态（异常/空状态为 ``False``）；
 	* ``models``：服务返回的模型列表（每项含 task/usable/id/key/path 等）；
 	* ``selection``：当前选中的模型名（来自引擎状态，可能为空）；
 	* ``available``：已安装、已启用且至少有一个可用 det 与 rec 模型。
@@ -233,6 +234,7 @@ def rapidOcrInfo() -> dict:
 		"apiVersion": 0,
 		"enabled": False,
 		"ready": False,
+		"statusOk": True,
 		"models": [],
 		"selection": {},
 		"available": False,
@@ -245,12 +247,16 @@ def rapidOcrInfo() -> dict:
 		info["apiVersion"] = int(getattr(service, "apiVersion", 1) or 1)
 	except (TypeError, ValueError):
 		info["apiVersion"] = 1
+	statusOk = True
 	try:
 		status = service.getStatus() or {}
-	except Exception:  # noqa: BLE001 - 状态探测失败按“未就绪”处理
+	except Exception:  # noqa: BLE001 - 状态探测失败按“无法读取”处理
 		status = {}
-	if not isinstance(status, dict):
+		statusOk = False
+	if not isinstance(status, dict) or not status:
 		status = {}
+		statusOk = False
+	info["statusOk"] = statusOk
 	info["enabled"] = bool(status.get("enabled", True))
 	info["ready"] = bool(status.get("ready", False))
 	models = status.get("models")

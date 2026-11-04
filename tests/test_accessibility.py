@@ -137,8 +137,33 @@ class BackendVisibilityTests(unittest.TestCase):
 				self.assertIn("_setGroupVisible", source)
 				self.assertIn("self._serviceGroup", source)
 				self.assertIn("self._builtinGroup", source)
+				self.assertIn("GetContainingSizer", source)
+				self.assertIn("container.Show(sizer, visible)", source)
 				self.assertNotIn("_serviceInputs", source)
 				self.assertNotIn("testBuiltin", source)
+
+	def testBuiltinStatePrompts(self):
+		for path in (FULL_UI, LITE_UI):
+			source = read(path)
+			with self.subTest(path=os.path.basename(path)):
+				for token in (
+					"_builtinState",
+					"builtinHintText",
+					"_applyBuiltinState",
+					"BUILTIN_STATUS_READING",
+					"BUILTIN_STATUS_FAILED",
+					"NOT_TESTED",
+				):
+					self.assertIn(token, source)
+
+	def testGroupTitlesWereReorganised(self):
+		for path in (FULL_UI, LITE_UI):
+			source = read(path)
+			with self.subTest(path=os.path.basename(path)):
+				self.assertIn('_("OCR engine parameters")', source)
+				self.assertIn('_("Speech and filters")', source)
+				self.assertNotIn('_("Recognition parameters")', source)
+				self.assertNotIn('_("Speech")', source)
 
 	def testEachBackendOwnsItsAction(self):
 		for path in (FULL_UI, LITE_UI):

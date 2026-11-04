@@ -74,6 +74,19 @@ class ConvertTests(unittest.TestCase):
 		html = converter.inline("a < b & c")
 		self.assertIn("a &lt; b &amp; c", html)
 
+	def testListContinuationStaysInSameItem(self):
+		"""手工折行的列表项不能被拆成新段落，跨行粗体也要生效。"""
+		markdown = "- first **bold\n  continued** end\n- second item\n"
+		html = converter.convert(markdown, "en")
+		self.assertEqual(html.count("<li>"), 2)
+		self.assertIn("<strong>bold continued</strong>", html)
+		self.assertNotIn("**", html)
+
+	def testParagraphBoldAcrossLines(self):
+		html = converter.convert("A **bold\nline** here.\n", "en")
+		self.assertIn("<strong>bold line</strong>", html)
+		self.assertNotIn("**", html)
+
 
 if __name__ == "__main__":
 	unittest.main(verbosity=2)

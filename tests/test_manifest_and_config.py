@@ -484,7 +484,8 @@ class SourceHygieneTests(unittest.TestCase):
 		self.assertIn('_("Merge region &capture (one screenshot)")', source)
 		self.assertIn('_("&Default text similarity threshold (%):")', source)
 		self.assertIn('_("Use &global similarity threshold")', source)
-		self.assertIn('_("OCR regions:")', source)
+		self.assertIn('_("&Region list:")', source)
+		self.assertIn('_("&Method:")', source)
 
 	def testRegionModuleIsPresentationFree(self):
 		"""区域模块不应依赖 wx / gui / api，才能在普通 Python 下完整测试。"""
@@ -500,6 +501,20 @@ class SourceHygieneTests(unittest.TestCase):
 			"&Model / endpoint:",
 			"&Test / get models",
 			"&Refresh status",
+			"&Method:",
+			"&Region list:",
+			"OCR engine parameters",
+			"Speech and filters",
+			"Not tested yet.",
+			"Reading status...",
+			"Failed to read the RapidOCR status: %s",
+			"RapidOCR is disabled in its settings.",
+			"Not ready: no usable detection or recognition model.",
+			"Unable to read the RapidOCR status.",
+			"Install and enable the rapidocr-nvda add-on to use built-in OCR.",
+			"Enable the service in Settings → RapidOCR.",
+			"Import or select models in Settings → RapidOCR.",
+			"Check the NVDA log for details.",
 			"OCR method, backend settings and OCR regions",
 			"Read the built-in RapidOCR status and current models again.",
 			"Found %d models.",
@@ -517,7 +532,7 @@ class SourceHygieneTests(unittest.TestCase):
 			"Merge region &capture (one screenshot)",
 			"&Default text similarity threshold (%):",
 			"Use &global similarity threshold",
-			"OCR regions:",
+			"&Region list:",
 			"Area %d",
 			"Select a region first.",
 			"Invalid crop values",
@@ -537,6 +552,18 @@ class SourceHygieneTests(unittest.TestCase):
 		for block in re.split(r"\n\s*\n", po):
 			if "OCR &service URL:" in block:
 				self.assertNotIn(", fuzzy", block.splitlines()[0] if block.splitlines() else "")
+
+	def testNoMnemonicBeforeChinese(self):
+		"""`&` 必须是 ASCII 助记符；放在汉字前会被 NVDA 读成 Alt+汉字。"""
+		paths = (
+			os.path.join(SRC, "locale", "zh_CN", "LC_MESSAGES", "nvda.po"),
+			os.path.join(LITE_SRC, "locale", "zh_CN", "LC_MESSAGES", "nvda.po"),
+		)
+		bad = re.compile(r'^msgstr ".*&[\u4e00-\u9fff]', re.MULTILINE)
+		for path in paths:
+			with self.subTest(path=path):
+				text = open(path, encoding="utf-8").read()
+				self.assertIsNone(bad.search(text), "翻译里的 & 不能紧跟汉字")
 
 
 INSTALL_TASKS = os.path.join(SRC, "installTasks.py")
