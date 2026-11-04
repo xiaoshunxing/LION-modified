@@ -583,9 +583,10 @@ officialName(key) -> official parameter name
 - `LIONSettingsPanel`: named groups (`wx.StaticBoxSizer`) in order: OCR method / External PaddleOCR service /
   Built-in RapidOCR / Recognition parameters / OCR regions / Speech (lite has no Speech group); inputs use
   `addLabeledControl` / `associateElements` so they always have a preceding label.
-- OCR method (`wx.Choice`): External PaddleOCR / Built-in RapidOCR; the matching group is shown on switch. The
-  built-in group shows `ocrClient.rapidOcrInfo()` read-only (models and readiness) and an **Advanced...** button that
-  opens `BuiltinAdvancedDialog`.
+- OCR method (`wx.Choice`): External PaddleOCR / Built-in RapidOCR; on switch, `_setGroupVisible()` **shows only the
+  active backend group and hides the other one entirely** (not a per-control disable). The built-in group shows
+  `ocrClient.rapidOcrInfo()` read-only (models and readiness), a **Refresh status** button and an **Advanced...** button
+  that opens `BuiltinAdvancedDialog`; the two backends own their own actions and result areas.
 - The area list uses `nvdaControls.AutoWidthColumnCheckListCtrl` (shipped by NVDA, accessible, Space toggles the
   check box, notifies through `wx.EVT_CHECKLISTBOX`, `CheckedItems` / `CheckItem` read and write state).
 - Buttons: Enable all / Disable all / Add… / Edit… / Remove / Move up / Move down; `EVT_LIST_ITEM_ACTIVATED`
@@ -598,9 +599,11 @@ officialName(key) -> official parameter name
 - `getRegions()` syncs the check boxes into the model before saving; `onSave()` writes the `regions` JSON
   (including each area's `classicThreshold`), `mergeCapture`, `queueSpeech`, `backend` and `builtinAdvanced`; the
   panel's global control is labelled "Default text similarity threshold (%)".
-- "Test / get models" (`onTestAndDiscover`): the health probe, the model list, the token check and the recognition
-  test all run on a **background thread** (2.5 s per step at most, about 10 s worst case) and report back to the UI
-  thread through `wx.CallAfter`; the main thread is no longer frozen by network requests.
+- "Test / get models" (`onTestAndDiscover`): belongs to the external group only; the health probe, the model list, the
+  token check and the recognition test all run on a **background thread** (2.5 s per step at most, about 10 s worst
+  case) and report back to the UI thread through `wx.CallAfter`; the main thread is no longer frozen by network requests.
+- "Refresh status" (`onRefreshBuiltin`): belongs to the built-in group only; it reads `rapidOcrInfo()` on a background
+  thread, updates the built-in status line and speaks it, without writing the external result text.
 
 ## 6. Settings and measurements
 
@@ -711,7 +714,9 @@ from the test run is the source of truth, so no hard-coded total lives here. Eve
 `lionGui.py` / `advancedDialog.py` and asserts: no `wx.SpinCtrlDouble`, `wx.DirPickerCtrl` or `.SetName(` used as a
 label; the settings panel and advanced-parameter tabs must use `wx.StaticBoxSizer` named groups; the advanced dialog
 must have a 4-page `wx.Notebook` + `CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId` + initial focus;
-list controls must be preceded by `StaticText`; labels must go through `addLabeledControl`/`associateElements`.
+list controls must be preceded by `StaticText`; labels must go through `addLabeledControl`/`associateElements`;
+switching the OCR method must use `_setGroupVisible` to hide the inactive backend group (not merely disable it), and
+the old `_serviceInputs`/`testBuiltin` code must not come back.
 It runs with the full suite; there is no separate command.
 
 **How the plugin is tested without NVDA**: `test_plugin_integration.py` replaces

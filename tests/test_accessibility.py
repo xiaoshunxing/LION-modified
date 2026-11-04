@@ -127,6 +127,29 @@ class AdvancedDialogTests(unittest.TestCase):
 		)
 
 
+class BackendVisibilityTests(unittest.TestCase):
+	"""识别方式切换必须隐藏未选中的后端分组，而不是只禁用控件。"""
+
+	def testBackendGroupsAreHiddenNotDisabled(self):
+		for path in (FULL_UI, LITE_UI):
+			source = read(path)
+			with self.subTest(path=os.path.basename(path)):
+				self.assertIn("_setGroupVisible", source)
+				self.assertIn("self._serviceGroup", source)
+				self.assertIn("self._builtinGroup", source)
+				self.assertNotIn("_serviceInputs", source)
+				self.assertNotIn("testBuiltin", source)
+
+	def testEachBackendOwnsItsAction(self):
+		for path in (FULL_UI, LITE_UI):
+			source = read(path)
+			with self.subTest(path=os.path.basename(path)):
+				self.assertIn("refreshButton", source)
+				self.assertIn("onRefreshBuiltin", source)
+				self.assertIn("setTestResult", source)
+				self.assertIn("TEST_TOOLTIP", source)
+
+
 class RegionDialogTests(unittest.TestCase):
 	def testUsesNvdaSettingsDialog(self):
 		source = read(FULL_UI)

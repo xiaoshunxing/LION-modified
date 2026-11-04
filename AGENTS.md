@@ -257,7 +257,7 @@ Get-FileHash -Algorithm SHA256 dist\LION-modified-<version>.nvda-addon, dist\LIO
 | 行为/代码（完整版） | 改 `src/globalPlugins/lion/`；补 `tests/test_plugin_integration.py` 等；同步 lite 与文档 |
 | lite 行为 | 改 `variants/lite/src/globalPlugins/lionlite/`；补 `tests/test_lite_variant.py`；与完整版行为对齐 |
 | 识别方式 / 内置 RapidOCR | 改 `ocrClient.py`（`buildClient`/`RapidOcrClient`/`rapidOcrInfo`/906/907）、`builtinParams.py`、`advancedDialog.py`、`lionGui.py`；同步两个 confspec/SPEC 与 lite staging；补 `test_builtin_params.py`/`test_ocr_client.py`/`test_plugin_integration.py`；更新手册与开发文档；**不修改 rapidocr-nvda 本身** |
-| 界面 / 无障碍 | 改 `lionGui.py`/`advancedDialog.py`：命名分组、前置标签、页签、标准 OK/Cancel、Esc/Enter/初始焦点；补 `tests/test_accessibility.py`；同步 `.po`/`.mo`；重打两个包 |
+| 界面 / 无障碍 | 改 `lionGui.py`/`advancedDialog.py`：命名分组、前置标签、页签、标准 OK/Cancel、Esc/Enter/初始焦点；**识别方式切换用 `_setGroupVisible()` 整组隐藏未选中的后端分组，不要只禁用**；补 `tests/test_accessibility.py`；同步 `.po`/`.mo`；重打两个包 |
 | 配置键 | 改 confspec + 两个 `installTasks.py` SPEC + GUI + `onSave` + 文档/测试计数 |
 | 界面字符串 | 改 `lionGui.py`；同步 `.po`/`Project-Id-Version`/重编 `.mo`；重打两个包 |
 | 去重/阈值 | 改 `dedup.py`/`regions.py`/GUI；补 dedup/regions/integration 用例；更新开发文档 |

@@ -148,9 +148,9 @@
 </tbody>
 </table>
 <ul>
-<li>After choosing, the matching group appears: "External PaddleOCR service" for the external mode, or the read-only</li>
+<li>After choosing, <strong>only</strong> the matching backend group is shown: "External PaddleOCR service" for the external mode, or</li>
 </ul>
-<p>"Built-in RapidOCR" status and the <strong>Advanced...</strong> button for the built-in mode.</p>
+<p>the read-only "Built-in RapidOCR" status, <strong>Refresh status</strong> and <strong>Advanced...</strong> button for the built-in mode; the other group is hidden entirely (not merely disabled).</p>
 <ul>
 <li>The two modes <strong>never fall back automatically</strong>: a built-in failure only announces 906/907. Switch back to</li>
 </ul>
@@ -168,6 +168,7 @@
 </ul>
 <p>not choose a model per call (in RapidOCR's official usage the model and language are constructor parameters, not per-call parameters).</p>
 <ul>
+<li><strong>Refresh status</strong> re-reads rapidocr-nvda's readiness and current models and speaks the result.</li>
 <li><strong>Advanced...</strong> opens the advanced-parameter dialog for the 19 caller parameters (see "Advanced parameters").</li>
 </ul>
 <p>Error codes:</p>
@@ -248,7 +249,7 @@
 <ul>
 <li><strong>Named groups</strong>: the settings panel is split into "OCR method / External PaddleOCR service / Built-in RapidOCR /</li>
 </ul>
-<p>Recognition parameters / OCR regions / Speech" (five groups in lite, which has no "Speech"), and NVDA announces the group names; the region editor is grouped too (Basic / Crop area / De-duplication).</p>
+<p>Recognition parameters / OCR regions / Speech" (five groups in lite, which has no "Speech"), and NVDA announces the group names; <strong>switching the OCR method shows only the active backend group and hides the other one entirely</strong> (not just disabled), so screen-reader users do not have to wade through a block of greyed-out controls; the region editor is grouped too (Basic / Crop area / De-duplication).</p>
 <ul>
 <li><strong>Preceding labels</strong>: every input control has a static text label before it, so tabbing reads "label + control type"</li>
 </ul>
@@ -418,7 +419,7 @@
 </ul>
 <p>under the base configuration (with no profile active).</p>
 <h2>Settings</h2>
-<p>The settings panel is organised into named groups: <strong>OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters / OCR regions / Speech</strong> (five groups in lite, which has no "Speech"). The OCR method, the built-in status and the advanced parameters are described above; the region list is under "OCR areas", de-duplication under "De-duplication", queued speech and merged capture in the two sections above, and profiles in the previous section. The remaining settings are listed here.</p>
+<p>The settings panel is organised into named groups: <strong>OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters / OCR regions / Speech</strong> (five groups in lite, which has no "Speech"). <strong>Only the backend group of the active OCR method is shown</strong>: the external mode shows the service settings and "Test / get models"; the built-in mode shows the status, "Refresh status" and "Advanced...". The OCR method, the built-in status and the advanced parameters are described above; the region list is under "OCR areas", de-duplication under "De-duplication", queued speech and merged capture in the two sections above, and profiles in the previous section. The remaining settings are listed here.</p>
 <h3>OCR method (choose one)</h3>
 <ul>
 <li><strong>External PaddleOCR</strong> (default) — uses the external OCR service; identical to 3.3.8.</li>
@@ -435,7 +436,7 @@
 <li><strong>Test / get models</strong> — health, model list, token check and a fast-endpoint recognition test in one click.</li>
 </ol>
 <h3>Built-in RapidOCR</h3>
-<p>The read-only status line and the <strong>Advanced...</strong> button; <strong>change the models and language in Settings → RapidOCR</strong>. Error codes 906/907 are described under "Built-in RapidOCR".</p>
+<p>The read-only status line, <strong>Refresh status</strong> and the <strong>Advanced...</strong> button; <strong>change the models and language in Settings → RapidOCR</strong>. Error codes 906/907 are described under "Built-in RapidOCR".</p>
 <h3>Recognition parameters</h3>
 <ol>
 <li><strong>OCR interval (ms)</strong> — 100 ms to 10 s. With several areas the times add up; a cycle that overruns starts the next immediately, and cycles never overlap.</li>

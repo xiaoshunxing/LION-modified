@@ -557,8 +557,16 @@ msgid "Edit the optional parameters passed to RapidOCR."
 msgstr "编辑传给 RapidOCR 的可选参数。"
 
 #: variants/lite/src/globalPlugins/lionlite/lionGui.py
-msgid "OCR method, external PaddleOCR service and OCR area"
-msgstr "识别方式、外部 PaddleOCR 服务与识别区域"
+msgid "OCR method, backend settings and OCR area"
+msgstr "识别方式、后端设置与识别区域"
+
+#: variants/lite/src/globalPlugins/lionlite/lionGui.py
+msgid "&Refresh status"
+msgstr "刷新状态(&R)"
+
+#: variants/lite/src/globalPlugins/lionlite/lionGui.py
+msgid "Read the built-in RapidOCR status and current models again."
+msgstr "重新读取内置 RapidOCR 的状态与当前模型。"
 
 #: variants/lite/src/globalPlugins/lionlite/lionGui.py
 msgid "External PaddleOCR service"

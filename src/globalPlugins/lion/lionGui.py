@@ -85,10 +85,9 @@ DET_TOOLTIPS = {
 	"service": _("PaddleOCR parameter textDetLimitSideLen: 0 uses the service default."),
 	"builtin": _("RapidOCR parameter Det.limit_side_len: 0 uses the official default (736)."),
 }
-TEST_TOOLTIPS = {
-	"service": _("Test the external PaddleOCR service and fetch its model list."),
-	"builtin": _("Show the status and current models of the built-in RapidOCR add-on."),
-}
+TEST_TOOLTIP = _("Test the external PaddleOCR service and fetch its model list.")
+REFRESH_TOOLTIP = _("Read the built-in RapidOCR status and current models again.")
+REFRESH_LABEL = _("&Refresh status")
 TIMEOUT_TOOLTIP = _("Maximum time to wait for one OCR request.")
 ADVANCED_TOOLTIP = _("Edit the optional parameters passed to RapidOCR.")
 DEDUP_TOOLTIP = _(
@@ -108,6 +107,27 @@ def _namedGroup(parent, parentHelper, label: str):
 	group = guiHelper.BoxSizerHelper(parent, sizer=boxSizer)
 	parentHelper.addItem(group)
 	return group
+
+
+def _setGroupVisible(group, visible: bool) -> None:
+	"""显示/隐藏一个命名分组（连同 StaticBox 标题与全部控件）。
+
+	识别方式切换时只保留当前后端的设置分组：未选中的分组必须真正隐藏，
+	而不是仅禁用控件，否则读屏用户仍会碰到一整块灰色控件和分组标题。
+	"""
+	sizer = getattr(group, "sizer", None)
+	if sizer is None:
+		return
+	staticBox = sizer.GetStaticBox() if hasattr(sizer, "GetStaticBox") else None
+	if visible:
+		if staticBox is not None:
+			staticBox.Show(True)
+		sizer.ShowItems(True)
+	else:
+		sizer.ShowItems(False)
+		if staticBox is not None:
+			staticBox.Show(False)
+	sizer.Layout()
 
 
 def _builtinStatusText(info) -> str:
@@ -302,7 +322,7 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 
 class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 	title = _("LION modified")
-	panelDescription = _("OCR method, external PaddleOCR service and OCR regions")
+	panelDescription = _("OCR method, backend settings and OCR regions")
 
 	# ------------------------------------------------------------ 构建界面
 
@@ -310,8 +330,8 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		"""创建一个命名分组（NVDA 会播报 StaticBox 的 label）。"""
 		return _namedGroup(self, parentHelper, label)
 
-	def _makeServiceGroup(self, settingsSizerHelper) -> None:
-		"""分组 2：外部 PaddleOCR 服务（原有控件与属性名保持不变）。"""
+	def _makeServiceGroup(self, settingsSizerHelper):
+		"""分组 2：外部 PaddleOCR 服务（只在外部方式下显示）。"""
 		conf = config.conf[CONFIG_SECTION]
 		group = self._group(settingsSizerHelper, _("External PaddleOCR service"))
 
@@ -342,6 +362,7 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.testButton = group.addItem(
 			wx.Button(self, label=_("&Test / get models")),
 		)
+		self.testButton.SetToolTip(TEST_TOOLTIP)
 		self.testButton.Bind(wx.EVT_BUTTON, self.onTestAndDiscover)
 		self.testResultText = group.addItem(wx.StaticText(self, label=""))
 
@@ -356,32 +377,27 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 			wx.CheckBox(self, label=_("Return &visualisation image (slow)")),
 		)
 		self.visualizeCheckBox.SetValue(bool(conf["visualize"]))
+		return group
 
-		# 选中“内置 RapidOCR”时只禁用这些外部服务的输入控件；
-		# “测试 / 获取模型”按钮仍可用（内置模式下它会探测 RapidOCR 状态）。
-		self._serviceInputs = [
-			self.serviceUrlEdit,
-			self.modelCombo,
-			self.serviceTokenEdit,
-			self.imageFormatList,
-			self.visualizeCheckBox,
-		]
-
-	def _makeBuiltinGroup(self, settingsSizerHelper) -> None:
-		"""分组 3：内置 RapidOCR 的只读状态、设置提示与高级参数入口。"""
+	def _makeBuiltinGroup(self, settingsSizerHelper):
+		"""分组 3：内置 RapidOCR 的状态、刷新与高级参数入口（只在内置方式下显示）。"""
 		group = self._group(settingsSizerHelper, _("Built-in RapidOCR"))
 		self.builtinStatusText = group.addItem(
 			wx.StaticText(self, label=_builtinStatusText(self._builtinInfo)),
 		)
 		group.addItem(wx.StaticText(self, label=BUILTIN_SETTINGS_HINT))
-		self.advancedButton = group.addItem(
-			wx.Button(self, label=_("&Advanced...")),
-		)
+		buttonRow = guiHelper.ButtonHelper(wx.HORIZONTAL)
+		self.refreshButton = buttonRow.addButton(self, label=REFRESH_LABEL)
+		self.advancedButton = buttonRow.addButton(self, label=_("&Advanced..."))
+		group.addItem(buttonRow.sizer)
+		self.refreshButton.SetToolTip(REFRESH_TOOLTIP)
 		self.advancedButton.SetToolTip(ADVANCED_TOOLTIP)
+		self.refreshButton.Bind(wx.EVT_BUTTON, self.onRefreshBuiltin)
 		self.advancedButton.Bind(wx.EVT_BUTTON, self.onAdvanced)
 		self.builtinSummary = group.addItem(
 			wx.StaticText(self, label=summary(self._builtinAdvanced)),
 		)
+		return group
 
 	def makeSettings(self, settingsSizer: wx.BoxSizer):
 		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
@@ -406,10 +422,10 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.backendDescription = methodGroup.addItem(wx.StaticText(self, label=""))
 
 		# ------------------------------------------------ 2. 外部 PaddleOCR 服务
-		self._makeServiceGroup(settingsSizerHelper)
+		self._serviceGroup = self._makeServiceGroup(settingsSizerHelper)
 
 		# ------------------------------------------------ 3. 内置 RapidOCR
-		self._makeBuiltinGroup(settingsSizerHelper)
+		self._builtinGroup = self._makeBuiltinGroup(settingsSizerHelper)
 
 		# ------------------------------------------------ 4. 识别参数
 		paramsGroup = self._group(settingsSizerHelper, _("Recognition parameters"))
@@ -549,21 +565,20 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		evt.Skip()
 
 	def _updateBackendUi(self) -> None:
-		"""按识别方式切换说明文字、禁用无关控件、刷新关键提示。"""
+		"""按识别方式切换说明文字，并只显示当前后端的设置分组。"""
 		backend = self.selectedBackend()
 		self.backendDescription.SetLabel(BACKEND_DESCRIPTIONS[backend])
-		# 外部服务控件只在外部队列下可编辑；内置模式下“测试”按钮仍可用。
-		for control in getattr(self, "_serviceInputs", ()):
-			control.Enable(backend == "service")
-		if getattr(self, "advancedButton", None) is not None:
-			self.advancedButton.Enable(backend == "builtin")
+		# 未选中的后端整组隐藏：既减少视觉混乱，也让读屏用户跳过无关控件。
+		_setGroupVisible(self._serviceGroup, backend == "service")
+		_setGroupVisible(self._builtinGroup, backend == "builtin")
 		if getattr(self, "scoreThreshEdit", None) is not None:
 			self.scoreThreshEdit.SetToolTip(SCORE_TOOLTIPS[backend])
 		if getattr(self, "detLimitEdit", None) is not None:
 			self.detLimitEdit.SetToolTip(DET_TOOLTIPS[backend])
-		if getattr(self, "testButton", None) is not None:
-			self.testButton.SetToolTip(TEST_TOOLTIPS[backend])
 		self.Layout()
+		parent = self.GetParent()
+		if parent is not None:
+			parent.Layout()
 
 	# ------------------------------------------------------------ 高级参数
 
@@ -745,15 +760,11 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		)
 
 	def onTestAndDiscover(self, event):
-		"""一个按钮完成：探活 → 获取模型列表 → 校验令牌 → 快端点识别测试。
+		"""外部服务：探活 → 获取模型列表 → 校验令牌 → 快端点识别测试。
 
-		外部服务：网络探测全部在后台线程执行（每步最多 2.5 秒，最坏约 10 秒），
-		结果用 ``wx.CallAfter`` 回到界面线程；内置 RapidOCR：后台线程读取
-		``rapidOcrInfo()``，把状态与当前模型写进结果。
+		网络探测全部在后台线程执行（每步最多 2.5 秒，最坏约 10 秒），结果用
+		``wx.CallAfter`` 回到界面线程；该按钮只属于外部服务分组。
 		"""
-		if self.selectedBackend() == "builtin":
-			self.testBuiltin()
-			return
 		base = self.currentServiceBase()
 		model = self.modelTarget(self.currentModel())
 		if not base and not model.startswith(("http://", "https://")):
@@ -845,10 +856,10 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 			# 用户在探测期间关闭了设置对话框：忽略迟到的结果即可
 			pass
 
-	def testBuiltin(self):
-		"""内置 RapidOCR：后台线程读取只读状态。"""
-		self.testButton.Enable(False)
-		self.setTestResult(_("Testing..."), ok=None)
+	def onRefreshBuiltin(self, event):
+		"""内置 RapidOCR：后台线程重新读取只读状态与当前模型。"""
+		self.refreshButton.Enable(False)
+		ui.message(_("Testing..."))
 		threading.Thread(
 			target=self._probeBuiltinInBackground,
 			daemon=True,
@@ -865,15 +876,17 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		wx.CallAfter(self._applyBuiltinProbeResult, info, error)
 
 	def _applyBuiltinProbeResult(self, info, error):
-		"""界面线程：刷新内置状态行，并把状态/当前模型播报出来。"""
+		"""界面线程：刷新内置状态行并播报；不写外部服务的结果文本。"""
 		try:
-			self.testButton.Enable(True)
+			self.refreshButton.Enable(True)
 			if info is None:
-				self.setTestResult(error or _("Unknown error"), ok=False)
+				ui.message(error or _("Unknown error"))
 				return
 			self._builtinInfo = info
-			self.builtinStatusText.SetLabel(_builtinStatusText(info))
-			self.setTestResult(_builtinStatusText(info), ok=bool(info.get("available")))
+			text = _builtinStatusText(info)
+			self.builtinStatusText.SetLabel(text)
+			self.builtinStatusText.GetParent().Layout()
+			ui.message(text)
 		except RuntimeError:
 			# 用户在探测期间关闭了设置对话框：忽略迟到的结果即可
 			pass

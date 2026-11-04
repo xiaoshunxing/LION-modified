@@ -91,8 +91,9 @@ The first named group in the settings panel, **OCR method**, chooses the OCR bac
 | **External PaddleOCR** (default) | Connects to a separately running PaddleOCR HTTP service; identical to 3.3.8 | NVDA 2026.1+; you run the service |
 | **Built-in RapidOCR** | Calls the rapidocr-nvda add-on inside the NVDA process (service API v1); **fully offline**, no network and no external service | NVDA **2026.3+**; **rapidocr-nvda** installed and enabled (currently 0.5.0) |
 
-- After choosing, the matching group appears: "External PaddleOCR service" for the external mode, or the read-only
-  "Built-in RapidOCR" status and the **Advanced...** button for the built-in mode.
+- After choosing, **only** the matching backend group is shown: "External PaddleOCR service" for the external mode, or
+  the read-only "Built-in RapidOCR" status, **Refresh status** and **Advanced...** button for the built-in mode; the
+  other group is hidden entirely (not merely disabled).
 - The two modes **never fall back automatically**: a built-in failure only announces 906/907. Switch back to
   "External PaddleOCR" yourself when you need the external service.
 - A switch takes effect as soon as the settings are saved; no NVDA restart is needed.
@@ -107,6 +108,7 @@ With **Built-in RapidOCR** selected the group is read-only; there is no model pi
 - **Change the models and language in Settings → RapidOCR.** LION never writes rapidocr-nvda's configuration and does
   not choose a model per call (in RapidOCR's official usage the model and language are constructor parameters, not
   per-call parameters).
+- **Refresh status** re-reads rapidocr-nvda's readiness and current models and speaks the result.
 - **Advanced...** opens the advanced-parameter dialog for the 19 caller parameters (see "Advanced parameters").
 
 Error codes:
@@ -153,7 +155,9 @@ accessibility rules:
 
 - **Named groups**: the settings panel is split into "OCR method / External PaddleOCR service / Built-in RapidOCR /
   Recognition parameters / OCR regions / Speech" (five groups in lite, which has no "Speech"), and NVDA announces the
-  group names; the region editor is grouped too (Basic / Crop area / De-duplication).
+  group names; **switching the OCR method shows only the active backend group and hides the other one entirely** (not
+  just disabled), so screen-reader users do not have to wade through a block of greyed-out controls; the region editor is
+  grouped too (Basic / Crop area / De-duplication).
 - **Preceding labels**: every input control has a static text label before it, so tabbing reads "label + control type"
   instead of just "edit box".
 - **Tabs**: the advanced-parameter dialog uses four tabs; tab names are readable and tab order follows the visual order.
@@ -298,7 +302,10 @@ Even with it on, a failed union capture or crop falls back to per-area captures 
 ## Settings
 
 The settings panel is organised into named groups: **OCR method / External PaddleOCR service / Built-in RapidOCR /
-Recognition parameters / OCR regions / Speech** (five groups in lite, which has no "Speech"). The OCR method, the
+Recognition parameters / OCR regions / Speech** (five groups in lite, which has no "Speech").
+**Only the backend group of the active OCR method is shown**: the external mode shows the service settings and
+"Test / get models"; the built-in mode shows the status, "Refresh status" and "Advanced...".
+The OCR method, the
 built-in status and the advanced parameters are described above; the region list is under "OCR areas",
 de-duplication under "De-duplication", queued speech and merged capture in the two sections above, and profiles in
 the previous section. The remaining settings are listed here.
@@ -320,8 +327,8 @@ the previous section. The remaining settings are listed here.
 
 ### Built-in RapidOCR
 
-The read-only status line and the **Advanced...** button; **change the models and language in Settings → RapidOCR**.
-Error codes 906/907 are described under "Built-in RapidOCR".
+The read-only status line, **Refresh status** and the **Advanced...** button; **change the models and language in
+Settings → RapidOCR**. Error codes 906/907 are described under "Built-in RapidOCR".
 
 ### Recognition parameters
 

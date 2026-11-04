@@ -46,6 +46,7 @@ With **Built-in RapidOCR** selected the group is read-only; there is no model pi
 - **Change the models and language in Settings → RapidOCR.** LION never writes rapidocr-nvda's configuration and does
   not choose a model per call (in RapidOCR's official usage the model and language are constructor parameters, not
   per-call parameters).
+- **Refresh status** re-reads rapidocr-nvda's readiness and current models and speaks the result.
 - **Advanced...** opens the advanced-parameter dialog for the 19 caller parameters (see "Advanced parameters").
 
 Error codes:
@@ -91,7 +92,8 @@ This release rebuilds every panel around how NVDA screen-reader users actually n
 accessibility rules:
 
 - **Named groups**: the settings panel is split into "OCR method / External PaddleOCR service / Built-in RapidOCR /
-  Recognition parameters / OCR regions", and NVDA announces the group names.
+  Recognition parameters / OCR regions", and NVDA announces the group names; **switching the OCR method shows only the
+  active backend group and hides the other one entirely** (not just disabled).
 - **Preceding labels**: every input control has a static text label before it, so tabbing reads "label + control type"
   instead of just "edit box".
 - **Tabs**: the advanced-parameter dialog uses four tabs; tab names are readable and tab order follows the visual order.
@@ -120,12 +122,14 @@ fast-endpoint recognition test in one go.
 
 The settings panel is organised into named groups: **OCR method / External PaddleOCR service / Built-in RapidOCR /
 Recognition parameters / OCR regions**.
+**Only the backend group of the active OCR method is shown**: the external mode shows the service settings and
+"Test / get models"; the built-in mode shows the status, "Refresh status" and "Advanced...".
 
 ### OCR method (choose one)
 
 - **External PaddleOCR** (default) — uses the external OCR service; identical to the previous release.
 - **Built-in RapidOCR** — calls rapidocr-nvda inside NVDA, fully offline; shows the models and readiness read-only,
-  and **Advanced...** adjusts the 19 caller parameters.
+  can **Refresh status**, and **Advanced...** adjusts the 19 caller parameters.
 
 ### External PaddleOCR service
 
@@ -138,8 +142,8 @@ Recognition parameters / OCR regions**.
 
 ### Built-in RapidOCR
 
-The read-only status line and the **Advanced...** button; **change the models and language in Settings → RapidOCR**;
-906/907 are described under "Built-in RapidOCR".
+The read-only status line, **Refresh status** and the **Advanced...** button; **change the models and language in
+Settings → RapidOCR**; 906/907 are described under "Built-in RapidOCR".
 
 ### Recognition parameters
 
