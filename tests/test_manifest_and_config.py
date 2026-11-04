@@ -150,7 +150,7 @@ class ManifestTests(unittest.TestCase):
 
 	def testSummaryAndVersion(self):
 		self.assertEqual(unquote(self.manifest["summary"]), "LION 修改版")
-		self.assertEqual(self.manifest["version"], "3.3.8")
+		self.assertEqual(self.manifest["version"], "3.3.9")
 
 	def testDescriptionKeepsOriginalFirstAndForkBelow(self):
 		"""按用户要求：原版描述原文在上，修改版内容在下。"""
@@ -174,6 +174,7 @@ class ManifestTests(unittest.TestCase):
 			"原版变更日志必须排在修改版内容之前",
 		)
 		self.assertIn("使用正则过滤识别文本", changelog)
+		self.assertIn("版本 3.3.9", changelog)
 		self.assertIn("版本 3.3.8", changelog)
 		self.assertIn("版本 3.3.7", changelog)
 		self.assertIn("版本 3.3.2", changelog)
@@ -229,13 +230,15 @@ class ConfspecTests(unittest.TestCase):
 		cls.validator = Validator()
 
 	def testSpecParses(self):
+		self.assertIn("backend", self.spec)
+		self.assertIn("builtinAdvanced", self.spec)
 		self.assertIn("serviceUrl", self.spec)
 		self.assertIn("model", self.spec)
 		self.assertIn("interval", self.spec)
 		self.assertIn("regions", self.spec)
 		self.assertIn("mergeCapture", self.spec)
 		self.assertIn("queueSpeech", self.spec)
-		self.assertEqual(len(self.spec), 15)
+		self.assertEqual(len(self.spec), 17)
 
 	def testLegacySingleRegionKeysAreGone(self):
 		"""单区域时代的裁剪/目标键已被区域列表取代。"""
@@ -303,6 +306,26 @@ class ConfspecTests(unittest.TestCase):
 					continue
 				self.assertIsNot(result, True, msg=f"{key}={bad} 不应通过校验")
 
+	def testBackendOptionOnlyAcceptsKnownValues(self):
+		""""识别方式"只有 service / builtin；其他值（包括旧的 auto）必须被拒。"""
+		for value, accepted in (("service", True), ("builtin", True), ("auto", False), ("", False)):
+			with self.subTest(value=value):
+				defaults = self.defaults()
+				defaults["backend"] = value
+				result = self._specFromDefaults(defaults).validate(
+					self.validator, copy=True, preserve_errors=True
+				)
+				self.assertEqual(result is True, accepted, msg=f"backend={value!r} -> {result}")
+
+	def testBuiltinAdvancedKeepsJsonString(self):
+		payload = '{"maxSideLen": 2000, "preprocess": "false"}'
+		defaults = self.defaults()
+		defaults["builtinAdvanced"] = payload
+		specobj = self._specFromDefaults(defaults)
+		result = specobj.validate(self.validator, copy=True, preserve_errors=True)
+		self.assertIs(result, True, msg=f"{result}")
+		self.assertEqual(unquote(specobj["builtinAdvanced"]), payload)
+
 	def testRegionsAcceptsJsonWithCommas(self):
 		"""区域 JSON 里全是逗号，必须整串存下来而不是被 configobj 拆成列表。"""
 		payload = '[{"id":1,"name":"字幕","enabled":true,"target":1,"cropUp":70,"cropDown":0,"cropLeft":0,"cropRight":0}]'
@@ -346,6 +369,8 @@ class ConfspecTests(unittest.TestCase):
 	def testNewDefaults(self):
 		defaults = self.defaults()
 		# 3.3.6 起 serviceUrl 是服务基址，具体端点由 model 决定
+		self.assertEqual(defaults["backend"], "service")
+		self.assertEqual(defaults["builtinAdvanced"], "{}")
 		self.assertEqual(defaults["serviceUrl"], "http://127.0.0.1:23353")
 		self.assertEqual(defaults["model"], "/ocr")
 		self.assertEqual(defaults["serviceToken"], "")
@@ -414,6 +439,9 @@ class SourceHygieneTests(unittest.TestCase):
 	def testNoTopLevelTranslationInjection(self):
 		"""`_` 必须来自 addonHandler.initTranslation，不能手工塞进 builtins。
 
+		允许 ``ocrClient.py`` **读取** ``builtins._rapidOcrService``（rapidocr-nvda
+		的服务入口），但任何模块都不得把 ``_`` 之类的名字写进 builtins。
+
 		例外：
 		- `dedup.py`：纯逻辑模块，不导入任何 NVDA 模块、也没有面向用户的字符串；
 		- `installTasks.py`：安装任务，只做配置节登记，没有可翻译字符串，也不启动翻译。
@@ -423,7 +451,8 @@ class SourceHygieneTests(unittest.TestCase):
 			with open(path, encoding="utf-8") as handle:
 				source = handle.read()
 			with self.subTest(path=name):
-				self.assertNotIn("builtins", source)
+				for injection in ("builtins.__dict__[", "builtins._ =", "setattr(builtins"):
+					self.assertNotIn(injection, source)
 				if name == "dedup.py":
 					self.assertNotIn("addonHandler", source)
 				elif name == "installTasks.py":
@@ -551,6 +580,7 @@ class BadgeAttributionTests(unittest.TestCase):
 		"docs/DevGuide-EN.md",
 		"docs/release-notes/v3.3.7.md",
 		"docs/release-notes/v3.3.8.md",
+		"docs/release-notes/v3.3.9.md",
 	)
 	#: 插件手册用随包分发的官方 PNG（NVDA 帮助离线可显示）
 	LOCAL_BADGED_DOCS = (

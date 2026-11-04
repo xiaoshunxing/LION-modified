@@ -15,14 +15,17 @@
 
 from __future__ import annotations
 
+import builtins
 import http.server
 import os
 import pathlib
 import sys
 import threading
 import time
+import types
 import unittest
 import urllib.parse
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nvda_stubs  # noqa: E402
@@ -800,6 +803,231 @@ class LiveServiceTests(unittest.TestCase):
 		self.assertEqual(result["code"], 100)
 		for line in result["data"]:
 			self.assertGreaterEqual(line["score"], 0.9)
+
+
+class RapidOcrError(Exception):
+	"""与 rapidocr-nvda 的 RapidOcrError 同形：带稳定 code 与 message。"""
+
+	def __init__(self, code: str, message: str):
+		super().__init__(message)
+		self.code = code
+		self.message = message
+
+
+class FakeRapidService:
+	"""最小 rapidocr-nvda 服务桩（服务 API v1）。"""
+
+	apiVersion = 1
+
+	def __init__(self):
+		self.calls = []
+		self.error = None
+		self.lines = [
+			types.SimpleNamespace(text="hello", score=0.9),
+			types.SimpleNamespace(text="", score=0.1),
+			types.SimpleNamespace(text="low", score=0.2),
+			types.SimpleNamespace(text="world", score=0.8),
+		]
+		self.status = {
+			"apiVersion": 1,
+			"enabled": True,
+			"ready": True,
+			"models": [
+				{"id": "det-1", "task": "det", "usable": True},
+				{"id": "rec-1", "task": "rec", "usable": True},
+			],
+			"engine": {"models": {"det": "det.onnx", "rec": "rec.onnx", "cls": None}},
+		}
+
+	def getStatus(self):
+		return self.status
+
+	def recognize(self, image, params=None, timeout=30.0):
+		self.calls.append({"image": image, "params": params, "timeout": timeout})
+		if self.error is not None:
+			raise self.error
+		return types.SimpleNamespace(lines=self.lines)
+
+
+class RapidOcrDiscoveryTests(unittest.TestCase):
+	def tearDown(self):
+		builtins.__dict__.pop(ocrClient.RAPIDOCR_FACTORY_ATTR, None)
+		sys.modules.pop(ocrClient.RAPIDOCR_MODULE, None)
+
+	def testMissingServiceReturnsNone(self):
+		self.assertIsNone(ocrClient.getRapidOcrService())
+		self.assertEqual(ocrClient.rapidOcrInfo()["installed"], False)
+
+	def testBuiltinsFactoryIsUsed(self):
+		service = FakeRapidService()
+		builtins.__dict__[ocrClient.RAPIDOCR_FACTORY_ATTR] = lambda: service
+		self.assertIs(ocrClient.getRapidOcrService(), service)
+
+	def testFactoryExceptionsAreSwallowed(self):
+		builtins.__dict__[ocrClient.RAPIDOCR_FACTORY_ATTR] = lambda: 1 / 0
+		self.assertIsNone(ocrClient.getRapidOcrService())
+
+	def testModuleFallbackIsUsed(self):
+		service = FakeRapidService()
+		module = types.ModuleType(ocrClient.RAPIDOCR_MODULE)
+		module.getService = lambda: service
+		sys.modules[ocrClient.RAPIDOCR_MODULE] = module
+		self.assertIs(ocrClient.getRapidOcrService(), service)
+
+	def testInfoNormalisesStatus(self):
+		builtins.__dict__[ocrClient.RAPIDOCR_FACTORY_ATTR] = lambda: FakeRapidService()
+		info = ocrClient.rapidOcrInfo()
+		self.assertTrue(info["installed"])
+		self.assertEqual(info["apiVersion"], 1)
+		self.assertTrue(info["enabled"])
+		self.assertTrue(info["available"])
+		self.assertEqual(info["selection"]["rec"], "rec.onnx")
+		self.assertEqual(len(info["models"]), 2)
+
+	def testInfoDisabledOrMissingModelsIsUnavailable(self):
+		service = FakeRapidService()
+		service.status["enabled"] = False
+		builtins.__dict__[ocrClient.RAPIDOCR_FACTORY_ATTR] = lambda: service
+		self.assertFalse(ocrClient.rapidOcrInfo()["available"])
+		service.status["enabled"] = True
+		service.status["models"] = [{"id": "rec-1", "task": "rec", "usable": True}]
+		self.assertFalse(ocrClient.rapidOcrInfo()["available"])
+
+	def testInfoToleratesBrokenService(self):
+		service = FakeRapidService()
+
+		def boom():
+			raise RuntimeError("boom")
+
+		service.getStatus = boom
+		builtins.__dict__[ocrClient.RAPIDOCR_FACTORY_ATTR] = lambda: service
+		info = ocrClient.rapidOcrInfo()
+		self.assertTrue(info["installed"])
+		self.assertFalse(info["available"])
+
+
+class RapidOcrClientTests(unittest.TestCase):
+	def setUp(self):
+		self.service = FakeRapidService()
+		builtins.__dict__[ocrClient.RAPIDOCR_FACTORY_ATTR] = lambda: self.service
+
+	def tearDown(self):
+		builtins.__dict__.pop(ocrClient.RAPIDOCR_FACTORY_ATTR, None)
+
+	def testParamsMergeBasicsOverAdvanced(self):
+		client = ocrClient.RapidOcrClient(
+			score_thresh=0.5,
+			det_limit_side_len=1200,
+			advanced='{"textScore": 0.9, "detThresh": 0.3, "detLimitSideLen": 999}',
+		)
+		self.assertEqual(
+			client.params(),
+			{"detThresh": 0.3, "textScore": 0.5, "detLimitSideLen": 1200},
+		)
+
+	def testEmptyBasicsAreOmitted(self):
+		client = ocrClient.RapidOcrClient(advanced='{"detThresh": 0.3}')
+		self.assertEqual(client.params(), {"detThresh": 0.3})
+		self.assertEqual(ocrClient.RapidOcrClient().params(), {})
+
+	def testRunImagePassesThroughAndMapsLines(self):
+		client = ocrClient.RapidOcrClient(score_thresh=0.5)
+		image = object()
+		result = client.runImage(image)
+		self.assertEqual(result["code"], 100)
+		self.assertEqual([line["text"] for line in result["data"]], ["hello", "world"])
+		self.assertIs(self.service.calls[-1]["image"], image, "内置识别必须直传 PIL 图像")
+		self.assertEqual(self.service.calls[-1]["params"], {"textScore": 0.5})
+		self.assertEqual(self.service.calls[-1]["timeout"], 15.0)
+
+	def testRunBytesIsCompatible(self):
+		client = ocrClient.RapidOcrClient()
+		self.assertEqual(client.runBytes(b"raw")["code"], 100)
+
+	def testUnavailableServiceReturns906(self):
+		builtins.__dict__.pop(ocrClient.RAPIDOCR_FACTORY_ATTR, None)
+		client = ocrClient.RapidOcrClient()
+		result = client.runImage(object())
+		self.assertEqual(result["code"], ocrClient.CODE_LOCAL_UNAVAILABLE)
+		self.assertIn("not installed", result["data"])
+
+	def testErrorCodesAreMapped(self):
+		cases = {
+			"NOT_READY": ocrClient.CODE_LOCAL_UNAVAILABLE,
+			"NO_MODEL": ocrClient.CODE_LOCAL_MODEL,
+			"MODEL_INVALID": ocrClient.CODE_LOCAL_MODEL,
+			"VERIFY_FAILED": ocrClient.CODE_LOCAL_MODEL,
+			"TIMEOUT": 903,
+			"BUSY": 904,
+			"INTERNAL": 904,
+		}
+		for source, expected in cases.items():
+			with self.subTest(source=source):
+				self.service.error = RapidOcrError(source, "message-" + source)
+				result = ocrClient.RapidOcrClient(timeout=7).runImage(object())
+				self.assertEqual(result["code"], expected, result)
+
+	def testTimeoutMessageContainsSeconds(self):
+		self.service.error = RapidOcrError("TIMEOUT", "timeout")
+		result = ocrClient.RapidOcrClient(timeout=3).runImage(object())
+		self.assertIn("3", result["data"])
+
+	def testLastErrorIsSetOnFailure(self):
+		self.service.error = RapidOcrError("NO_MODEL", "没有可用模型")
+		client = ocrClient.RapidOcrClient()
+		client.runImage(object())
+		self.assertIn("没有可用模型", client.lastError)
+		self.assertTrue(client.lastErrorBrief)
+
+	def testIsAvailableUsesInfo(self):
+		self.assertTrue(ocrClient.RapidOcrClient().isAvailable())
+		self.service.status["enabled"] = False
+		self.assertFalse(ocrClient.RapidOcrClient().isAvailable())
+
+
+class BuildClientTests(unittest.TestCase):
+	CONF = {
+		"serviceUrl": "http://127.0.0.1:23353",
+		"model": "/ocr",
+		"serviceToken": "",
+		"requestTimeout": 9,
+		"visualize": False,
+		"scoreThresh": 0.4,
+		"detLimitSideLen": 800,
+		"imageFormat": 0,
+		"builtinAdvanced": '{"detThresh": 0.3}',
+	}
+
+	def testServiceIsDefault(self):
+		conf = dict(self.CONF)
+		client = ocrClient.buildClient(conf)
+		self.assertIsInstance(client, ocrClient.HttpOcrClient)
+		self.assertEqual(client.base_url, "http://127.0.0.1:23353/ocr")
+		self.assertEqual(client.image_format, "PNG")
+
+	def testBuiltinSelection(self):
+		conf = dict(self.CONF)
+		conf["backend"] = "builtin"
+		client = ocrClient.buildClient(conf)
+		self.assertIsInstance(client, ocrClient.RapidOcrClient)
+		self.assertEqual(client.params(), {"detThresh": 0.3, "textScore": 0.4, "detLimitSideLen": 800})
+		self.assertEqual(client.timeout, 9.0)
+
+	def testUnknownBackendFallsBackToService(self):
+		conf = dict(self.CONF)
+		conf["backend"] = "auto"
+		self.assertIsInstance(ocrClient.buildClient(conf), ocrClient.HttpOcrClient)
+		self.assertEqual(ocrClient.normalizeBackend("BUILTIN"), "builtin")
+		self.assertEqual(ocrClient.normalizeBackend(None), "service")
+
+	def testHttpRunImageEncodesFirst(self):
+		conf = dict(self.CONF)
+		client = ocrClient.buildClient(conf)
+		calls = []
+		client.encodeImage = lambda image: (calls.append(image), b"encoded")[1]
+		client.runBytes = lambda data: (calls.append(data), {"code": 100, "data": []})[1]
+		self.assertEqual(client.runImage("IMAGE")["code"], 100)
+		self.assertEqual(calls, ["IMAGE", b"encoded"])
 
 
 if __name__ == "__main__":

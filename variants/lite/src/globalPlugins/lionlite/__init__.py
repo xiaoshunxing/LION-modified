@@ -28,7 +28,7 @@ from PIL import ImageGrab
 addonHandler.initTranslation()
 
 from .lionGui import LIONSettingsPanel  # noqa: E402 - 必须在 initTranslation 之后
-from .ocrClient import HttpOcrClient  # noqa: E402
+from .ocrClient import HttpOcrClient, buildClient  # noqa: E402
 
 active = False
 prevString = ""
@@ -48,6 +48,11 @@ except Exception:  # noqa: BLE001 - 非 Windows 或调用失败时退化为 PIL 
 CONFIG_SECTION = "LION-modified-lite"
 
 confspec = {
+	# ---- 识别方式 ----
+	# service = 外部 PaddleOCR HTTP 服务（默认）；builtin = NVDA 内的 RapidOCR 插件
+	"backend": "option('service', 'builtin', default='service')",
+	# 内置 RapidOCR 的高级调用参数（JSON）：只保存非 -1/非跟随项
+	"builtinAdvanced": "string(default='{}')",
 	# ---- 外部 OCR 服务（3.3.7 起：地址是基址，端点由 model 决定） ----
 	"serviceUrl": "string(default='http://127.0.0.1:23353')",
 	# 模型/OCR 端点：端点路径（如 /ocr、/ocr-acc、/layout-parsing）或完整 URL
@@ -133,19 +138,10 @@ logActiveProfileSections()
 EMPTY_GRACE_SECONDS = 2.0
 
 
-def makeOcrClient(cfg=None) -> HttpOcrClient:
-	"""按当前设置构造一个 OCR 客户端。"""
+def makeOcrClient(cfg=None):
+	"""按当前设置构造一个 OCR 客户端（外部服务或 NVDA 内置 RapidOCR）。"""
 	cfg = config.conf[CONFIG_SECTION] if cfg is None else cfg
-	return HttpOcrClient(
-		url=cfg.get("serviceUrl", ""),
-		model=cfg.get("model", ""),
-		token=cfg.get("serviceToken", ""),
-		timeout=cfg.get("requestTimeout", 15.0),
-		visualize=cfg.get("visualize", False),
-		score_thresh=cfg.get("scoreThresh", 0.0),
-		det_limit_side_len=cfg.get("detLimitSideLen", 0),
-		image_format="PNG" if int(cfg.get("imageFormat", 1) or 0) == 0 else "JPEG",
-	)
+	return buildClient(cfg)
 
 
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
@@ -288,7 +284,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			now = self._now()
 			rect = self.getDynamicTargetRect()
 			img = ImageGrab.grab(bbox=(rect.left, rect.top, rect.left + rect.width, rect.top + rect.height))
-			res = self.ocr.runBytes(self.ocr.encodeImage(img))
+			res = self.ocr.runImage(img)
 			code = res.get("code")
 			if code != 100:
 				self.reportFailure(str(res.get("data", "")) or self.ocr.lastErrorBrief)

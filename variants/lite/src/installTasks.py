@@ -16,8 +16,13 @@ import config
 #: 本插件的配置节，与插件 `__init__.py` 的 CONFIG_SECTION 保持一致。
 SECTION = "LION-modified-lite"
 
-#: 与插件 `__init__.py` 的 confspec 完全一致（17 项），两处必须同步修改。
+#: 与插件 `__init__.py` 的 confspec 完全一致（19 项），两处必须同步修改。
 SPEC = {
+	# ---- 识别方式 ----
+	# service = 外部 PaddleOCR HTTP 服务（默认）；builtin = NVDA 内的 RapidOCR 插件
+	"backend": "option('service', 'builtin', default='service')",
+	# 内置 RapidOCR 的高级调用参数（JSON）：只保存非 -1/非跟随项
+	"builtinAdvanced": "string(default='{}')",
 	# ---- 外部 OCR 服务（3.3.7 起：地址是基址，端点由 model 决定） ----
 	"serviceUrl": "string(default='http://127.0.0.1:23353')",
 	# 模型/OCR 端点：端点路径（如 /ocr、/ocr-acc、/layout-parsing）或完整 URL

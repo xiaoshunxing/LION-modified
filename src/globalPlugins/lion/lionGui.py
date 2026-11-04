@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # LION 修改版 (LION modified) settings panel for NVDA
 # 本文件基于 LION 的 lionGui.py（作者 hwf1324 等）修改，
-# 增加外部 PaddleOCR 服务与多选区识别相关设置，遵循 GNU GPL v2 或更高版本发布。
+# 增加外部 PaddleOCR 服务、内置 RapidOCR、多选区识别与高级参数对话框相关设置，
+# 遵循 GNU GPL v2 或更高版本发布。
 #
 # Copyright (C) 2025-2026 LION contributors
-# Copyright (C) 2026 xiaoshunxing — 外部服务接入、多选区识别、排队朗读
+# Copyright (C) 2026 xiaoshunxing — 外部服务接入、内置 RapidOCR、多选区识别、排队朗读
 
 import threading
 
@@ -19,11 +20,15 @@ import wx
 addonHandler.initTranslation()
 
 from . import regions as regionModel  # noqa: E402
+from .builtinParams import dumpAdvanced, loadAdvanced, summary  # noqa: E402
 from .ocrClient import (  # noqa: E402
+	BACKENDS,
 	DEFAULT_MODEL,
 	DEFAULT_MODEL_CHOICES,
 	HttpOcrClient,
+	normalizeBackend,
 	normalizeServiceBase,
+	rapidOcrInfo,
 )
 
 #: 与 __init__.py 保持一致
@@ -47,6 +52,90 @@ DEDUP_LABELS = {
 	"off": _("Off (every change)"),
 }
 
+#: 识别方式：显示名与下拉框顺序（顺序与 ocrClient.BACKENDS 一致）。
+BACKEND_LABELS = {
+	"service": _("External PaddleOCR"),
+	"builtin": _("Built-in RapidOCR"),
+}
+
+#: 识别方式后面的说明，随下拉框选择变化。
+BACKEND_DESCRIPTIONS = {
+	"service": _("Connects to a separately running PaddleOCR service."),
+	"builtin": _("Calls the RapidOCR add-on inside NVDA; works fully offline."),
+}
+
+#: 内置 RapidOCR 的只读状态（未检测到 / 已就绪 / 未就绪）。
+BUILTIN_NOT_DETECTED = _("Not detected.")
+BUILTIN_NOT_READY = _("Not ready (missing models or disabled).")
+BUILTIN_READY = _("Ready (detection: %(det)s; recognition: %(rec)s).")
+
+#: 模型与语言属于 RapidOCR 自己的设置，本插件不重复管理。
+BUILTIN_SETTINGS_HINT = _("Change the models and language in Settings → RapidOCR.")
+
+#: 关键控件的提示文本；分数与检测边长随识别方式切换。
+BACKEND_TOOLTIP = _(
+	"External PaddleOCR sends screenshots to the configured service; "
+	"Built-in RapidOCR runs inside NVDA without network access."
+)
+SCORE_TOOLTIPS = {
+	"service": _("PaddleOCR parameter textRecScoreThresh: lines below this score are dropped."),
+	"builtin": _("RapidOCR parameter Global.text_score: lines below this score are dropped."),
+}
+DET_TOOLTIPS = {
+	"service": _("PaddleOCR parameter textDetLimitSideLen: 0 uses the service default."),
+	"builtin": _("RapidOCR parameter Det.limit_side_len: 0 uses the official default (736)."),
+}
+TEST_TOOLTIPS = {
+	"service": _("Test the external PaddleOCR service and fetch its model list."),
+	"builtin": _("Show the status and current models of the built-in RapidOCR add-on."),
+}
+TIMEOUT_TOOLTIP = _("Maximum time to wait for one OCR request.")
+ADVANCED_TOOLTIP = _("Edit the optional parameters passed to RapidOCR.")
+DEDUP_TOOLTIP = _(
+	"Choose how repeated text is handled. Classic compares text similarity; "
+	"commit reads once when stable; incremental reads as it grows; "
+	"off reads every change."
+)
+THRESHOLD_TOOLTIP = _(
+	"Only used by the classic strategy: text is read when similarity is below "
+	"this threshold. Lower values are stricter."
+)
+
+
+def _namedGroup(parent, parentHelper, label: str):
+	"""创建一个命名分组：NVDA 会把 StaticBox 的 label 播报为分组名。"""
+	boxSizer = wx.StaticBoxSizer(wx.VERTICAL, parent, label=label)
+	group = guiHelper.BoxSizerHelper(parent, sizer=boxSizer)
+	parentHelper.addItem(group)
+	return group
+
+
+def _builtinStatusText(info) -> str:
+	"""把 ``rapidOcrInfo()`` 的结果变成一句可读的只读状态。"""
+	if not info or not info.get("installed"):
+		return BUILTIN_NOT_DETECTED
+	if not info.get("enabled"):
+		return BUILTIN_NOT_READY
+	selection = info.get("selection") or {}
+	det = str(selection.get("det") or "")
+	rec = str(selection.get("rec") or "")
+	# 引擎尚未加载时 selection 可能是空的：用模型库里的可用模型补位，
+	# 这样“已配置但还没预加载”的状态也能显示模型名。
+	if not det or not rec:
+		for model in info.get("models") or ():
+			if not isinstance(model, dict) or not model.get("usable"):
+				continue
+			name = model.get("displayName") or model.get("key") or model.get("id") or ""
+			if model.get("task") == "det" and not det:
+				det = str(name)
+			elif model.get("task") == "rec" and not rec:
+				rec = str(name)
+	det = det or "-"
+	rec = rec or "-"
+	if info.get("available") or info.get("ready"):
+		return BUILTIN_READY % {"det": det, "rec": rec}
+	return BUILTIN_NOT_READY
+
 
 def loadPanelRegions() -> list:
 	"""读取区域列表供面板使用；空配置时给一个默认区域，保证列表里始终能编辑。"""
@@ -66,7 +155,11 @@ def nextRegionId(regions) -> int:
 
 
 class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
-	"""添加/编辑一个识别区域。"""
+	"""添加/编辑一个识别区域。
+
+	表单分成三个命名分组（基本 / 裁剪区域 / 去重），每个输入控件都有前置
+	StaticText 标签；校验逻辑与 3.3.8 完全一致。
+	"""
 
 	title = _("OCR region")
 
@@ -75,19 +168,26 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 		self._index = index
 		super().__init__(parent, resizeable=False, buttons={wx.OK, wx.CANCEL})
 
+	def _group(self, parentHelper, label: str):
+		return _namedGroup(self, parentHelper, label)
+
 	def makeSettings(self, settingsSizer: wx.BoxSizer):
 		helper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
 
-		self.nameEdit = helper.addLabeledControl(_("&Name:"), wx.TextCtrl)
+		# ---------------------------------------------------- 基本
+		basicGroup = self._group(helper, _("Basic"))
+		self.nameEdit = basicGroup.addLabeledControl(_("&Name:"), wx.TextCtrl)
 		self.nameEdit.SetValue(self._region["name"] or regionModel.defaultName(self._region, self._index))
 
-		self.targetList = helper.addLabeledControl(
+		self.targetList = basicGroup.addLabeledControl(
 			_("&Target:"),
 			wx.Choice,
 			choices=[_(regionModel.TARGET_LABELS[target]) for target in regionModel.TARGETS],
 		)
 		self.targetList.SetSelection(regionModel.TARGETS.index(self._region["target"]))
 
+		# ---------------------------------------------------- 裁剪区域
+		cropGroup = self._group(helper, _("Crop area"))
 		#: (键, 控件) 顺序与 TARGETS 之外的裁剪键一致
 		self.cropEdits = {}
 		for key, label in (
@@ -96,7 +196,7 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 			("cropLeft", _("Crop &left (%):")),
 			("cropRight", _("Crop &right (%):")),
 		):
-			self.cropEdits[key] = helper.addLabeledControl(
+			self.cropEdits[key] = cropGroup.addLabeledControl(
 				label,
 				nvdaControls.SelectOnFocusSpinCtrl,
 				min=CROP_MIN,
@@ -104,15 +204,17 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 				initial=int(self._region[key]),
 			)
 
-		# ------------------------------------------------------ 去重策略
-		self.dedupList = helper.addLabeledControl(
+		# ---------------------------------------------------- 去重
+		dedupGroup = self._group(helper, _("De-duplication"))
+		self.dedupList = dedupGroup.addLabeledControl(
 			_("De&duplication:"),
 			wx.Choice,
 			choices=[DEDUP_LABELS[mode] for mode in regionModel.DEDUP_MODES],
 		)
 		self.dedupList.SetSelection(regionModel.DEDUP_MODES.index(self._region["dedup"]))
+		self.dedupList.SetToolTip(DEDUP_TOOLTIP)
 
-		self.dedupHoldEdit = helper.addLabeledControl(
+		self.dedupHoldEdit = dedupGroup.addLabeledControl(
 			_("Stable after (ms):"),
 			nvdaControls.SelectOnFocusSpinCtrl,
 			min=regionModel.DEDUP_HOLD_MIN,
@@ -120,28 +222,31 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 			initial=int(self._region["dedupHoldMs"]),
 		)
 
-		# ------------------------------------------------ 经典相似度阈值（逐区域）
-		# 只有 classic 去重使用阈值；默认“跟随全局默认值”，旧配置与此一致。
+		# 经典相似度阈值（逐区域）：只有 classic 去重使用阈值；
+		# 默认“跟随全局默认值”，旧配置与此一致。
 		valThreshold = config.conf.getConfigValidation((CONFIG_SECTION, "threshold"))
 		self._thresholdMin = int(float(valThreshold.kwargs["min"]) * 100)
 		self._thresholdMax = int(float(valThreshold.kwargs["max"]) * 100)
 		globalPercent = int(round(float(config.conf[CONFIG_SECTION].get("threshold", 0.5)) * 100))
 		override = self._region.get("classicThreshold")
 		initialPercent = globalPercent if override is None else int(round(float(override) * 100))
-		self.similarityInheritCheckBox = helper.addItem(
+		self.similarityInheritCheckBox = dedupGroup.addItem(
 			wx.CheckBox(self, label=_("Use &global similarity threshold")),
 		)
 		self.similarityInheritCheckBox.SetValue(override is None)
-		self.classicThresholdEdit = helper.addLabeledControl(
+		self.classicThresholdEdit = dedupGroup.addLabeledControl(
 			_("&Text similarity threshold (%):"),
 			nvdaControls.SelectOnFocusSpinCtrl,
 			min=self._thresholdMin,
 			max=self._thresholdMax,
 			initial=max(self._thresholdMin, min(self._thresholdMax, initialPercent)),
 		)
+		self.classicThresholdEdit.SetToolTip(THRESHOLD_TOOLTIP)
 		self.similarityInheritCheckBox.Bind(wx.EVT_CHECKBOX, self.onThresholdInheritChanged)
 		self.dedupList.Bind(wx.EVT_CHOICE, self.onDedupChanged)
 		self._updateThresholdControls()
+		# 打开后把焦点放到“名称”输入框：与视觉/Tab 顺序一致。
+		wx.CallAfter(self.nameEdit.SetFocus)
 
 	def _isClassicDedup(self) -> bool:
 		index = self.dedupList.GetSelection()
@@ -197,93 +302,202 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 
 class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 	title = _("LION modified")
-	panelDescription = _("External OCR service and OCR regions")
+	panelDescription = _("OCR method, external PaddleOCR service and OCR regions")
 
-	def makeSettings(self, settingsSizer: wx.BoxSizer):
-		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
-		self.regions = loadPanelRegions()
-		self.currentRegion = 0
+	# ------------------------------------------------------------ 构建界面
 
-		# ------------------------------------------------ 外部 OCR 服务
-		self.serviceUrlEdit = settingsSizerHelper.addLabeledControl(
+	def _group(self, parentHelper, label: str):
+		"""创建一个命名分组（NVDA 会播报 StaticBox 的 label）。"""
+		return _namedGroup(self, parentHelper, label)
+
+	def _makeServiceGroup(self, settingsSizerHelper) -> None:
+		"""分组 2：外部 PaddleOCR 服务（原有控件与属性名保持不变）。"""
+		conf = config.conf[CONFIG_SECTION]
+		group = self._group(settingsSizerHelper, _("External PaddleOCR service"))
+
+		self.serviceUrlEdit = group.addLabeledControl(
 			_("OCR &service URL:"),
 			wx.TextCtrl,
 		)
-		self.serviceUrlEdit.SetValue(config.conf[CONFIG_SECTION]["serviceUrl"])
+		self.serviceUrlEdit.SetValue(conf["serviceUrl"])
 
 		# 模型/OCR 端点：可编辑组合框。候选项在"测试/获取模型列表"后按服务端实际返回刷新。
-		self.modelCombo = settingsSizerHelper.addLabeledControl(
+		self.modelCombo = group.addLabeledControl(
 			_("&Model / endpoint:"),
 			wx.ComboBox,
 			style=wx.CB_DROPDOWN,
 			choices=list(DEFAULT_MODEL_CHOICES),
 		)
-		self.modelCombo.SetValue(config.conf[CONFIG_SECTION]["model"] or DEFAULT_MODEL)
+		self.modelCombo.SetValue(conf["model"] or DEFAULT_MODEL)
 		#: 组合框显示值 -> 真正的请求端点（探测到模型列表后刷新）
 		self.modelEndpoints = {choice: choice for choice in DEFAULT_MODEL_CHOICES}
 
-		self.serviceTokenEdit = settingsSizerHelper.addLabeledControl(
+		self.serviceTokenEdit = group.addLabeledControl(
 			_("Service &token:"),
 			wx.TextCtrl,
 			style=wx.TE_PASSWORD,
 		)
-		self.serviceTokenEdit.SetValue(config.conf[CONFIG_SECTION]["serviceToken"])
+		self.serviceTokenEdit.SetValue(conf["serviceToken"])
 
-		self.testButton = settingsSizerHelper.addItem(
+		self.testButton = group.addItem(
 			wx.Button(self, label=_("&Test / get models")),
 		)
 		self.testButton.Bind(wx.EVT_BUTTON, self.onTestAndDiscover)
-		self.testResultText = settingsSizerHelper.addItem(wx.StaticText(self, label=""))
+		self.testResultText = group.addItem(wx.StaticText(self, label=""))
 
-		valTimeout = config.conf.getConfigValidation((CONFIG_SECTION, "requestTimeout"))
-		self.requestTimeoutEdit = settingsSizerHelper.addLabeledControl(
-			_("Request &timeout (ms):"),
-			nvdaControls.SelectOnFocusSpinCtrl,
-			min=int(float(valTimeout.kwargs["min"]) * 1000),
-			max=int(float(valTimeout.kwargs["max"]) * 1000),
-			initial=int(float(config.conf[CONFIG_SECTION]["requestTimeout"]) * 1000),
-		)
-
-		self.imageFormatList = settingsSizerHelper.addLabeledControl(
+		self.imageFormatList = group.addLabeledControl(
 			_("Image &format:"),
 			wx.Choice,
 			choices=[_("PNG (larger, lossless)"), _("JPEG (smaller, faster)")],
 		)
-		self.imageFormatList.SetSelection(int(config.conf[CONFIG_SECTION]["imageFormat"]))
+		self.imageFormatList.SetSelection(int(conf["imageFormat"]))
 
-		self.visualizeCheckBox = settingsSizerHelper.addItem(
+		self.visualizeCheckBox = group.addItem(
 			wx.CheckBox(self, label=_("Return &visualisation image (slow)")),
 		)
-		self.visualizeCheckBox.SetValue(bool(config.conf[CONFIG_SECTION]["visualize"]))
+		self.visualizeCheckBox.SetValue(bool(conf["visualize"]))
+
+		# 选中“内置 RapidOCR”时只禁用这些外部服务的输入控件；
+		# “测试 / 获取模型”按钮仍可用（内置模式下它会探测 RapidOCR 状态）。
+		self._serviceInputs = [
+			self.serviceUrlEdit,
+			self.modelCombo,
+			self.serviceTokenEdit,
+			self.imageFormatList,
+			self.visualizeCheckBox,
+		]
+
+	def _makeBuiltinGroup(self, settingsSizerHelper) -> None:
+		"""分组 3：内置 RapidOCR 的只读状态、设置提示与高级参数入口。"""
+		group = self._group(settingsSizerHelper, _("Built-in RapidOCR"))
+		self.builtinStatusText = group.addItem(
+			wx.StaticText(self, label=_builtinStatusText(self._builtinInfo)),
+		)
+		group.addItem(wx.StaticText(self, label=BUILTIN_SETTINGS_HINT))
+		self.advancedButton = group.addItem(
+			wx.Button(self, label=_("&Advanced...")),
+		)
+		self.advancedButton.SetToolTip(ADVANCED_TOOLTIP)
+		self.advancedButton.Bind(wx.EVT_BUTTON, self.onAdvanced)
+		self.builtinSummary = group.addItem(
+			wx.StaticText(self, label=summary(self._builtinAdvanced)),
+		)
+
+	def makeSettings(self, settingsSizer: wx.BoxSizer):
+		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
+		self.regions = loadPanelRegions()
+		self.currentRegion = 0
+		conf = config.conf[CONFIG_SECTION]
+		self._builtinAdvanced = loadAdvanced(conf.get("builtinAdvanced", "{}"))
+		self._builtinInfo = rapidOcrInfo()
+
+		# ------------------------------------------------ 1. 识别方式
+		methodGroup = self._group(settingsSizerHelper, _("OCR method"))
+		self.backendChoice = methodGroup.addLabeledControl(
+			_("Recognition &method:"),
+			wx.Choice,
+			choices=[BACKEND_LABELS[backend] for backend in BACKENDS],
+		)
+		self.backendChoice.SetSelection(
+			BACKENDS.index(normalizeBackend(conf.get("backend", "service")))
+		)
+		self.backendChoice.SetToolTip(BACKEND_TOOLTIP)
+		self.backendChoice.Bind(wx.EVT_CHOICE, self.onBackendChanged)
+		self.backendDescription = methodGroup.addItem(wx.StaticText(self, label=""))
+
+		# ------------------------------------------------ 2. 外部 PaddleOCR 服务
+		self._makeServiceGroup(settingsSizerHelper)
+
+		# ------------------------------------------------ 3. 内置 RapidOCR
+		self._makeBuiltinGroup(settingsSizerHelper)
+
+		# ------------------------------------------------ 4. 识别参数
+		paramsGroup = self._group(settingsSizerHelper, _("Recognition parameters"))
 
 		valScore = config.conf.getConfigValidation((CONFIG_SECTION, "scoreThresh"))
-		self.scoreThreshEdit = settingsSizerHelper.addLabeledControl(
+		self.scoreThreshEdit = paramsGroup.addLabeledControl(
 			_("Minimum recognition &score (%):"),
 			nvdaControls.SelectOnFocusSpinCtrl,
 			min=int(float(valScore.kwargs["min"]) * 100),
 			max=int(float(valScore.kwargs["max"]) * 100),
-			initial=int(float(config.conf[CONFIG_SECTION]["scoreThresh"]) * 100),
+			initial=int(float(conf["scoreThresh"]) * 100),
 		)
 
 		valDetLimit = config.conf.getConfigValidation((CONFIG_SECTION, "detLimitSideLen"))
-		self.detLimitEdit = settingsSizerHelper.addLabeledControl(
+		self.detLimitEdit = paramsGroup.addLabeledControl(
 			_("Detection longest side (0 = default):"),
 			nvdaControls.SelectOnFocusSpinCtrl,
 			min=int(valDetLimit.kwargs["min"]),
 			max=int(valDetLimit.kwargs["max"]),
-			initial=int(config.conf[CONFIG_SECTION]["detLimitSideLen"]),
+			initial=int(conf["detLimitSideLen"]),
 		)
 
-		self.notifyOnErrorCheckBox = settingsSizerHelper.addItem(
+		valTimeout = config.conf.getConfigValidation((CONFIG_SECTION, "requestTimeout"))
+		self.requestTimeoutEdit = paramsGroup.addLabeledControl(
+			_("Request &timeout (ms):"),
+			nvdaControls.SelectOnFocusSpinCtrl,
+			min=int(float(valTimeout.kwargs["min"]) * 1000),
+			max=int(float(valTimeout.kwargs["max"]) * 1000),
+			initial=int(float(conf["requestTimeout"]) * 1000),
+		)
+		self.requestTimeoutEdit.SetToolTip(TIMEOUT_TOOLTIP)
+
+		valThreshold = config.conf.getConfigValidation((CONFIG_SECTION, "threshold"))
+		self.similarityThresholdEdit = paramsGroup.addLabeledControl(
+			_("&Default text similarity threshold (%):"),
+			nvdaControls.SelectOnFocusSpinCtrl,
+			min=int(float(valThreshold.kwargs["min"]) * 100),
+			max=int(float(valThreshold.kwargs["max"]) * 100),
+			initial=int(conf["threshold"] * 100),
+		)
+
+		valInterval = config.conf.getConfigValidation((CONFIG_SECTION, "interval"))
+		self.intervalEdit = paramsGroup.addLabeledControl(
+			_("OCR &interval (ms):"),
+			nvdaControls.SelectOnFocusSpinCtrl,
+			min=int(float(valInterval.kwargs["min"]) * 1000),
+			max=int(float(valInterval.kwargs["max"]) * 1000),
+			initial=int(conf["interval"] * 1000),
+		)
+
+		self.regexFiltersEdit = paramsGroup.addLabeledControl(
+			_("Regular expression filters (one per &line):"),
+			wx.TextCtrl,
+			style=wx.TE_MULTILINE,
+			size=(-1, 100),
+		)
+		self.regexFiltersEdit.SetValue(conf["regexFilters"])
+		# 核心：拦截按键钩子，防止回车关闭对话框
+		self.regexFiltersEdit.Bind(wx.EVT_CHAR_HOOK, self.onRegexKeyHook)
+
+		self.notifyOnErrorCheckBox = paramsGroup.addItem(
 			wx.CheckBox(self, label=_("Announce &errors once")),
 		)
-		self.notifyOnErrorCheckBox.SetValue(bool(config.conf[CONFIG_SECTION]["notifyOnError"]))
+		self.notifyOnErrorCheckBox.SetValue(bool(conf["notifyOnError"]))
 
-		# ------------------------------------------------ 识别区域（多选区）
-		settingsSizerHelper.addItem(
+		# ------------------------------------------------ 5. 识别区域（多选区）
+		self._makeRegionGroup(settingsSizerHelper)
+
+		# ------------------------------------------------ 6. 朗读
+		speechGroup = self._group(settingsSizerHelper, _("Speech"))
+		self.queueSpeechCheckBox = speechGroup.addItem(
+			wx.CheckBox(self, label=_("&Queue speech")),
+		)
+		self.queueSpeechCheckBox.SetValue(bool(conf["queueSpeech"]))
+
+		self.refreshRegionList()
+		self._updateBackendUi()
+
+	def _makeRegionGroup(self, settingsSizerHelper) -> None:
+		"""分组 5：区域列表、启用/增删/上下移按钮与合并区域截图。"""
+		conf = config.conf[CONFIG_SECTION]
+		group = self._group(settingsSizerHelper, _("OCR regions"))
+
+		# 列表控件前必须有 StaticText 标签（读屏把它作为列表名）。
+		group.addItem(
 			wx.StaticText(self, label=_("OCR regions:")),
 		)
-		self.regionList = settingsSizerHelper.addItem(
+		self.regionList = group.addItem(
 			nvdaControls.AutoWidthColumnCheckListCtrl(
 				self,
 				style=wx.LC_REPORT | wx.LC_SINGLE_SEL,
@@ -305,7 +519,7 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.removeRegionButton = buttonRow.addButton(self, label=_("&Remove"))
 		self.moveUpButton = buttonRow.addButton(self, label=_("Move &up"))
 		self.moveDownButton = buttonRow.addButton(self, label=_("Move &down"))
-		settingsSizerHelper.addItem(buttonRow.sizer)
+		group.addItem(buttonRow.sizer)
 		self.enableAllButton.Bind(wx.EVT_BUTTON, self.onEnableAll)
 		self.disableAllButton.Bind(wx.EVT_BUTTON, self.onDisableAll)
 		self.addRegionButton.Bind(wx.EVT_BUTTON, self.onAddRegion)
@@ -314,49 +528,58 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.moveUpButton.Bind(wx.EVT_BUTTON, self.onMoveUp)
 		self.moveDownButton.Bind(wx.EVT_BUTTON, self.onMoveDown)
 
-		self.queueSpeechCheckBox = settingsSizerHelper.addItem(
-			wx.CheckBox(self, label=_("&Queue speech")),
-		)
-		self.queueSpeechCheckBox.SetValue(bool(config.conf[CONFIG_SECTION]["queueSpeech"]))
-
 		# 合并区域截图（可选）：把所有启用区域一次抓下来再本地裁剪。
 		# 区域彼此离得远时并集很大、单次抓屏更慢，所以默认关闭。
-		self.mergeCaptureCheckBox = settingsSizerHelper.addItem(
+		self.mergeCaptureCheckBox = group.addItem(
 			wx.CheckBox(self, label=_("Merge region &capture (one screenshot)")),
 		)
-		self.mergeCaptureCheckBox.SetValue(bool(config.conf[CONFIG_SECTION]["mergeCapture"]))
+		self.mergeCaptureCheckBox.SetValue(bool(conf["mergeCapture"]))
 
-		# ------------------------------------------------ 识别参数
-		valThreshold = config.conf.getConfigValidation((CONFIG_SECTION, "threshold"))
-		self.similarityThresholdEdit = settingsSizerHelper.addLabeledControl(
-			_("&Default text similarity threshold (%):"),
-			nvdaControls.SelectOnFocusSpinCtrl,
-			min=int(float(valThreshold.kwargs["min"]) * 100),
-			max=int(float(valThreshold.kwargs["max"]) * 100),
-			initial=int(config.conf[CONFIG_SECTION]["threshold"] * 100),
-		)
+	# ------------------------------------------------------------ 识别方式
 
-		valInterval = config.conf.getConfigValidation((CONFIG_SECTION, "interval"))
-		self.intervalEdit = settingsSizerHelper.addLabeledControl(
-			_("OCR &interval (ms):"),
-			nvdaControls.SelectOnFocusSpinCtrl,
-			min=int(float(valInterval.kwargs["min"]) * 1000),
-			max=int(float(valInterval.kwargs["max"]) * 1000),
-			initial=int(config.conf[CONFIG_SECTION]["interval"] * 1000),
-		)
+	def selectedBackend(self) -> str:
+		"""下拉框当前选中的识别方式；越界时回退到外部服务。"""
+		index = self.backendChoice.GetSelection()
+		if 0 <= index < len(BACKENDS):
+			return BACKENDS[index]
+		return "service"
 
-		self.regexFiltersEdit = settingsSizerHelper.addLabeledControl(
-			_("Regular expression filters (one per &line):"),
-			wx.TextCtrl,
-			style=wx.TE_MULTILINE,
-			size=(-1, 100),
-		)
-		self.regexFiltersEdit.SetValue(config.conf[CONFIG_SECTION]["regexFilters"])
+	def onBackendChanged(self, evt: wx.CommandEvent):
+		self._updateBackendUi()
+		evt.Skip()
 
-		# 核心：拦截按键钩子，防止回车关闭对话框
-		self.regexFiltersEdit.Bind(wx.EVT_CHAR_HOOK, self.onRegexKeyHook)
+	def _updateBackendUi(self) -> None:
+		"""按识别方式切换说明文字、禁用无关控件、刷新关键提示。"""
+		backend = self.selectedBackend()
+		self.backendDescription.SetLabel(BACKEND_DESCRIPTIONS[backend])
+		# 外部服务控件只在外部队列下可编辑；内置模式下“测试”按钮仍可用。
+		for control in getattr(self, "_serviceInputs", ()):
+			control.Enable(backend == "service")
+		if getattr(self, "advancedButton", None) is not None:
+			self.advancedButton.Enable(backend == "builtin")
+		if getattr(self, "scoreThreshEdit", None) is not None:
+			self.scoreThreshEdit.SetToolTip(SCORE_TOOLTIPS[backend])
+		if getattr(self, "detLimitEdit", None) is not None:
+			self.detLimitEdit.SetToolTip(DET_TOOLTIPS[backend])
+		if getattr(self, "testButton", None) is not None:
+			self.testButton.SetToolTip(TEST_TOOLTIPS[backend])
+		self.Layout()
 
-		self.refreshRegionList()
+	# ------------------------------------------------------------ 高级参数
+
+	def onAdvanced(self, evt: wx.CommandEvent):
+		"""打开内置 RapidOCR 的高级参数对话框；确定后刷新摘要。"""
+		# 延迟导入：只有真正打开对话框时才加载 wx 控件模块。
+		from .advancedDialog import BuiltinAdvancedDialog
+
+		dialog = BuiltinAdvancedDialog(self, self._builtinAdvanced)
+		try:
+			if dialog.ShowModal() == wx.ID_OK:
+				self._builtinAdvanced = dialog.values
+				self.builtinSummary.SetLabel(summary(self._builtinAdvanced))
+				self.builtinSummary.GetParent().Layout()
+		finally:
+			dialog.Destroy()
 
 	# ------------------------------------------------------------ 区域列表
 
@@ -524,13 +747,13 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 	def onTestAndDiscover(self, event):
 		"""一个按钮完成：探活 → 获取模型列表 → 校验令牌 → 快端点识别测试。
 
-		模型列表按"通行契约优先"探测（`/models`、`/v1/models`），都没有时回退到
-		`/openapi.json` 的端点枚举，并在结果里说明来源。PaddleOCR-VL 单次推理较慢，
-		对它跳过"发小图识别"这一步，避免误报超时。
-
-		**网络探测全部在后台线程执行**：每一步最多 2.5 秒，最坏约 10 秒；
-		放在主线程会让 NVDA 整个设置界面卡住。结果用 `wx.CallAfter` 回到界面线程。
+		外部服务：网络探测全部在后台线程执行（每步最多 2.5 秒，最坏约 10 秒），
+		结果用 ``wx.CallAfter`` 回到界面线程；内置 RapidOCR：后台线程读取
+		``rapidOcrInfo()``，把状态与当前模型写进结果。
 		"""
+		if self.selectedBackend() == "builtin":
+			self.testBuiltin()
+			return
 		base = self.currentServiceBase()
 		model = self.modelTarget(self.currentModel())
 		if not base and not model.startswith(("http://", "https://")):
@@ -622,6 +845,39 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 			# 用户在探测期间关闭了设置对话框：忽略迟到的结果即可
 			pass
 
+	def testBuiltin(self):
+		"""内置 RapidOCR：后台线程读取只读状态。"""
+		self.testButton.Enable(False)
+		self.setTestResult(_("Testing..."), ok=None)
+		threading.Thread(
+			target=self._probeBuiltinInBackground,
+			daemon=True,
+		).start()
+
+	def _probeBuiltinInBackground(self):
+		"""后台线程：读取 rapidOcrInfo()，绝不读取 wx 控件。"""
+		info = None
+		error = ""
+		try:
+			info = rapidOcrInfo()
+		except Exception as exception:  # noqa: BLE001 - 后台线程不能抛异常
+			error = str(exception)
+		wx.CallAfter(self._applyBuiltinProbeResult, info, error)
+
+	def _applyBuiltinProbeResult(self, info, error):
+		"""界面线程：刷新内置状态行，并把状态/当前模型播报出来。"""
+		try:
+			self.testButton.Enable(True)
+			if info is None:
+				self.setTestResult(error or _("Unknown error"), ok=False)
+				return
+			self._builtinInfo = info
+			self.builtinStatusText.SetLabel(_builtinStatusText(info))
+			self.setTestResult(_builtinStatusText(info), ok=bool(info.get("available")))
+		except RuntimeError:
+			# 用户在探测期间关闭了设置对话框：忽略迟到的结果即可
+			pass
+
 	def setTestResult(self, text: str, ok):
 		"""把结果同时写到面板与语音输出，方便屏幕阅读器用户。"""
 		self.testResultText.SetLabel(text)
@@ -643,6 +899,8 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 	def onSave(self):
 		conf = config.conf[CONFIG_SECTION]
+		conf["backend"] = normalizeBackend(self.selectedBackend())
+		conf["builtinAdvanced"] = dumpAdvanced(self._builtinAdvanced)
 		base = normalizeServiceBase(self.serviceUrlEdit.GetValue())
 		# 基址写回规范化结果；非法地址保留用户原样输入，便于发现笔误
 		conf["serviceUrl"] = base or self.serviceUrlEdit.GetValue().strip()

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import ast
+import builtins
 import importlib.util
 import io
 import json
@@ -149,6 +150,12 @@ class FakeClient:
 		self.sink = sink
 		self.lastErrorBrief = lastError
 		self.lastError = lastError
+		self.imageCalls = []
+
+	def runImage(self, image):
+		"""与真实客户端一致：先编码再发送（供编码断言使用）。"""
+		self.imageCalls.append(image)
+		return self.runBytes(self.encodeImage(image))
 
 	def runBytes(self, payload):
 		self.sink.append(payload)
@@ -328,8 +335,8 @@ class ConfigSectionTests(Harness):
 
 	def testSpecHasEveryKey(self):
 		spec = self.plugin.config.conf.spec.sections["LION-modified"]
-		self.assertEqual(len(spec), 15)
-		for key in ("serviceUrl", "model", "serviceToken", "requestTimeout", "imageFormat", "visualize",
+		self.assertEqual(len(spec), 17)
+		for key in ("backend", "builtinAdvanced", "serviceUrl", "model", "serviceToken", "requestTimeout", "imageFormat", "visualize",
 					"scoreThresh", "detLimitSideLen", "notifyOnError", "regions", "mergeCapture",
 					"queueSpeech", "interval", "threshold", "regexFilters"):
 			self.assertIn(key, spec)
@@ -373,6 +380,36 @@ class ConfigSectionTests(Harness):
 		client = self.plugin.makeOcrClient()
 		self.assertEqual(client.image_format, "JPEG")
 		self.assertEqual(client.base_url, "http://127.0.0.1:23353/ocr")
+
+	def testBackendDefaultsToService(self):
+		self.assertEqual(genericDefault(CONFSPEC["backend"]), "service")
+		self.assertIn("default='service'", CONFSPEC["backend"])
+		self.assertEqual(genericDefault(CONFSPEC["builtinAdvanced"]), "{}")
+
+	def testMakeOcrClientBuiltin(self):
+		self.section["backend"] = "builtin"
+		self.section["builtinAdvanced"] = '{"detThresh": 0.3}'
+		self.section["scoreThresh"] = 0.4
+		self.section["detLimitSideLen"] = 800
+		client = self.plugin.makeOcrClient()
+		self.assertIsInstance(client, self.plugin.ocrClient.RapidOcrClient)
+		self.assertEqual(
+			client.params(),
+			{"detThresh": 0.3, "textScore": 0.4, "detLimitSideLen": 800},
+		)
+
+	def testClientSignatureTracksBackendAndAdvanced(self):
+		instance = self.plugin.GlobalPlugin.__new__(self.plugin.GlobalPlugin)
+		first = instance.ocrClient()
+		self.assertIsInstance(first, self.plugin.ocrClient.HttpOcrClient)
+		self.assertIs(instance.ocrClient(), first, "设置不变时应复用客户端")
+		self.section["backend"] = "builtin"
+		second = instance.ocrClient()
+		self.assertIsInstance(second, self.plugin.ocrClient.RapidOcrClient)
+		self.section["builtinAdvanced"] = '{"clsThresh": 0.9}'
+		third = instance.ocrClient()
+		self.assertIsNot(third, second, "高级参数变化后应重建客户端")
+		self.assertEqual(third.params(), {"clsThresh": 0.9})
 
 	def testGesturesKeepOriginalShortcut(self):
 		self.assertEqual(self.plugin.GlobalPlugin.script_ReadLiveOcr.gestures, ["kb:NVDA+Alt+N"])
@@ -1210,6 +1247,45 @@ class ThreadedLoopTests(Harness):
 		self.section["interval"] = 2.5
 		plugin.ocrLoop()
 		self.assertEqual(waited, [2.5])
+
+
+class BuiltinBackendTests(Harness):
+	"""内置 RapidOCR：不可用时按区域报错，且不退回 HTTP。"""
+
+	def setUp(self):
+		super().setUp()
+		builtins.__dict__.pop("_rapidOcrService", None)
+		sys.modules.pop("rapid_ocr_service", None)
+		self.addCleanup(builtins.__dict__.pop, "_rapidOcrService", None)
+		self.addCleanup(sys.modules.pop, "rapid_ocr_service", None)
+
+	def scan(self):
+		instance = self.plugin.GlobalPlugin.__new__(self.plugin.GlobalPlugin)
+		instance._dedup = self.plugin.dedup.DedupEngine()
+		instance._errorReported = {}
+		return instance.scanRegions()
+
+	def testUnavailableServiceIsReportedPerRegion(self):
+		self.section["backend"] = "builtin"
+		self.setRegions([("字幕", 1, 70, 0, 0, 0)])
+		changed, failures = self.scan()
+		self.assertEqual(changed, [])
+		self.assertEqual(len(failures), 1)
+		self.assertEqual(failures[0][0], 1)
+		self.assertIn("built-in RapidOCR", failures[0][2])
+		self.assertEqual(len(self.grabbed), 1, "仍应正常抓屏，只是识别不可用")
+
+	def testFailureIsAnnouncedOnlyOnce(self):
+		self.section["backend"] = "builtin"
+		self.setRegions([("字幕", 1, 70, 0, 0, 0)])
+		instance = self.plugin.GlobalPlugin.__new__(self.plugin.GlobalPlugin)
+		instance._dedup = self.plugin.dedup.DedupEngine()
+		instance._errorReported = {}
+		instance.OcrScreen()
+		instance.OcrScreen()
+		messages = [message["text"] for message in self.messages]
+		self.assertEqual(len(messages), 1, messages)
+		self.assertIn("built-in RapidOCR", messages[0])
 
 
 class ServiceProbeTests(Harness):

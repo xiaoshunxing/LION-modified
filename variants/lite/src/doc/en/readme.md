@@ -1,8 +1,9 @@
 # LION modified lite
 
 This is the lite edition of [LION modified (full edition)](https://github.com/xiaoshunxing/LION-modified/blob/main/src/doc/en/readme.md):
-it keeps the single-area, near-original layout of LION, uses an external PaddleOCR HTTP service, and shares
-the same client as the full edition **3.3.8**.
+it keeps the single-area, near-original layout of LION and lets you choose between **External PaddleOCR** (the default)
+and **Built-in RapidOCR**. It shares the same client as the full edition **3.3.9** (`ocrClient.py`, `builtinParams.py`
+and `advancedDialog.py` are copied from the full edition at build time).
 
 ## What it does
 
@@ -13,19 +14,98 @@ text that has changed noticeably. It is meant for subtitles, game dialogue and a
 
 | | Full edition `LION-modified` | lite `LION-modified-lite` |
 |---|---|---|
+| OCR method | External PaddleOCR / built-in RapidOCR | Same |
 | OCR area | Several areas, checkable and sortable | One area, close to the original |
 | De-duplication | Classic / read once when stable / read as it grows / off | Classic similarity |
 | Queued speech | Yes | No |
 | Settings | Many | Few, close to the original |
-| Client | Same: models/endpoints, model list, PaddleOCR-VL text extraction | Same |
+| Client | Same: models/endpoints, model list, PaddleOCR-VL text extraction, built-in RapidOCR advanced parameters | Same |
 
 Both add-ons can be installed **at the same time** (different IDs, package names and config sections) and their
 settings are independent. They share the default gesture `NVDA+Alt+N`, so rebind one of them.
 
-## Before use: prepare the external OCR service
+## OCR method
 
-We recommend running the PaddleOCR HTTP service locally: lower latency and the token stays on your machine.
-The examples below use `http://127.0.0.1:23353`; replace the address, endpoint and token with your own deployment.
+The first named group in the settings panel, **OCR method**, chooses the OCR backend; exactly one is active:
+
+| Option | Behaviour | Requirements |
+|---|---|---|
+| **External PaddleOCR** (default) | Connects to a separately running PaddleOCR HTTP service; identical to the previous release | NVDA 2026.1+; you run the service |
+| **Built-in RapidOCR** | Calls the rapidocr-nvda add-on inside the NVDA process (service API v1); **fully offline**, no network and no external service | NVDA **2026.3+**; **rapidocr-nvda** installed and enabled (currently 0.5.0) |
+
+- The two modes **never fall back automatically**: a built-in failure only announces 906/907. Switch back to
+  "External PaddleOCR" yourself when you need the external service.
+- A switch takes effect as soon as the settings are saved; no NVDA restart is needed.
+- lite itself still supports NVDA 2026.1 minimum; the built-in mode needs 2026.3+.
+
+## Built-in RapidOCR
+
+With **Built-in RapidOCR** selected the group is read-only; there is no model picker:
+
+- **Status line**: "Not detected.", "Ready (detection: ...; recognition: ...)." or "Not ready (missing models or disabled)."
+- **Change the models and language in Settings → RapidOCR.** LION never writes rapidocr-nvda's configuration and does
+  not choose a model per call (in RapidOCR's official usage the model and language are constructor parameters, not
+  per-call parameters).
+- **Advanced...** opens the advanced-parameter dialog for the 19 caller parameters (see "Advanced parameters").
+
+Error codes:
+
+| Code | Meaning | What to do |
+|---|---|---|
+| **906** | Built-in OCR unavailable (rapidocr-nvda missing, not enabled, or disabled in its own settings) | Install/enable rapidocr-nvda and restart NVDA; or switch back to External PaddleOCR |
+| **907** | Built-in model unavailable (no usable detection/recognition model, or model verification failed) | Import or select models in Settings → RapidOCR and retry |
+
+The built-in mode **does not fall back** to the external service; speech announces only the code and a short reason,
+details go to the NVDA log.
+
+## Advanced parameters
+
+The **Advanced...** dialog splits the remaining **19** rapidocr-nvda caller parameters into **4 tabs**:
+
+| Tab | Main parameters |
+|---|---|
+| Image and global | max/min side length, minimum padded height, padding aspect ratio, preprocessing, vertical padding, word boxes |
+| Text detection | binarisation threshold, box threshold, box unclip ratio, max candidates, side-limit type, score mode, dilation |
+| Orientation and recognition | orientation threshold, orientation batch size, recognition batch size |
+| Engine and threads | inference threads, operator threads |
+
+Rules:
+
+- The official RapidOCR parameter name is shown in brackets after each label (for example `Global.max_side_len`);
+  official names are not translated so they can be matched against RapidOCR's documentation.
+- A value of **-1**, or **"Follow official"** for a switch/enumeration, means **the parameter is not sent**, so RapidOCR
+  uses its official default; only non-default values are stored in the configuration.
+- The basic items (**minimum recognition score**, **detection longest side**, **request timeout**) live in the settings
+  panel and are not repeated here; minimum score and detection longest side apply to both OCR methods (the built-in
+  mode passes them to RapidOCR as `textScore` / `detLimitSideLen`), and request timeout is the maximum wait for one
+  built-in recognition.
+- If RapidOCR's own advanced parameters lock the same item, **RapidOCR wins** (documented public behaviour).
+- The dialog has "Restore all official defaults", standard OK/Cancel, **Esc cancels and Enter confirms**, and focuses
+  the first item when opened.
+- Changing advanced parameters can make RapidOCR rebuild its engine (it caches at most 2 instances), so **the first
+  load of a model can be slow**; the 15-second default request timeout normally covers it.
+
+## Interface and accessibility
+
+This release rebuilds every panel around how NVDA screen-reader users actually navigate, following rapidocr-nvda's
+accessibility rules:
+
+- **Named groups**: the settings panel is split into "OCR method / External PaddleOCR service / Built-in RapidOCR /
+  Recognition parameters / OCR regions", and NVDA announces the group names.
+- **Preceding labels**: every input control has a static text label before it, so tabbing reads "label + control type"
+  instead of just "edit box".
+- **Tabs**: the advanced-parameter dialog uses four tabs; tab names are readable and tab order follows the visual order.
+- **Standard dialog buttons**: standard OK/Cancel; **Esc closes and Enter confirms**; the initial focus is the first
+  meaningful control.
+- **No composite controls**: `wx.SpinCtrlDouble` and `wx.DirPickerCtrl` (whose internal HWND breaks label association)
+  are no longer used, and `SetName()` is not used as a label; decimal parameters are text fields validated on save.
+- These rules are guarded by the accessibility static checks run with the full test suite before a release.
+
+## Before use: prepare the external OCR service (External PaddleOCR only)
+
+The default **External PaddleOCR** method needs a PaddleOCR HTTP service. We recommend running it locally: lower
+latency and the token stays on your machine. The examples below use `http://127.0.0.1:23353`; replace the address,
+endpoint and token with your own deployment.
 
 Open NVDA menu → Preferences → Settings → **LION modified lite** and fill in:
 
@@ -38,18 +118,43 @@ fast-endpoint recognition test in one go.
 
 ## Settings
 
-### Service
+The settings panel is organised into named groups: **OCR method / External PaddleOCR service / Built-in RapidOCR /
+Recognition parameters / OCR regions**.
 
-1. **Request timeout (ms)** – initial value 15000; raise it for `/layout-parsing` (max 120000).
-2. **Image format**, **return visualisation image (slow)**, **minimum score**, **detection longest side**, **announce errors once** – as in the full edition; detection longest side and minimum score have no effect on `/layout-parsing` (the server ignores them).
+### OCR method (choose one)
 
-### Recognition
+- **External PaddleOCR** (default) — uses the external OCR service; identical to the previous release.
+- **Built-in RapidOCR** — calls rapidocr-nvda inside NVDA, fully offline; shows the models and readiness read-only,
+  and **Advanced...** adjusts the 19 caller parameters.
 
-1. **OCR interval (ms)** – initial value 1000.
-2. **OCR target** – navigator object / whole screen / current window / current control.
-3. **Text similarity threshold (%)** – initial value 50; text is spoken only when similarity with the previous result is below it.
-4. **Crop above/below/left/right (%)** – crop percentages; about 70% from above is typical for subtitles.
-5. **Regular expression filters** – one regex per line; matches are removed from the result.
+### External PaddleOCR service
+
+1. **OCR service URL** — base address only, for example `http://127.0.0.1:23353`.
+2. **Model / endpoint** — `/ocr` initially; `/ocr-acc`, `/layout-parsing`, another path or a full URL also work.
+3. **Service token** — empty sends no authorization header.
+4. **Image format** — `JPEG` (default) or `PNG`.
+5. **Return visualisation image (slow)** — off by default.
+6. **Test / get models** — health, model list, token check and a fast-endpoint recognition test in one click.
+
+### Built-in RapidOCR
+
+The read-only status line and the **Advanced...** button; **change the models and language in Settings → RapidOCR**;
+906/907 are described under "Built-in RapidOCR".
+
+### Recognition parameters
+
+1. **OCR interval (ms)** — initial value 1000.
+2. **Request timeout (ms)** — initial value 15000; in built-in mode it is the maximum wait for one RapidOCR recognition.
+3. **Minimum score (%)** — initial value 0; the built-in mode passes it to RapidOCR as `textScore`.
+4. **Detection longest side (0 = default)** — 0 uses the server configuration (external) or the RapidOCR default (built-in).
+5. **Text similarity threshold (%)** — initial value 50; text is spoken only when similarity with the previous result is below it.
+6. **Regular expression filters** — one regex per line; matches are removed from the result.
+7. **Announce errors once** — on by default.
+
+### OCR area
+
+**OCR target** (navigator object / whole screen / current window / current control) and
+**crop above/below/left/right (%)**; about 70% from above is typical for subtitles.
 
 ## Configuration profiles
 
@@ -66,13 +171,15 @@ the values you need in the base configuration).
 ## Versioning
 
 The major version follows upstream **3.3** (original LION 3.3.0); releases use **3.3.N** and this release is
-**3.3.8**. Packages are distributed through GitHub Releases.
+**3.3.9**. Packages are distributed through GitHub Releases.
 
 ## Licence and credits
 
 - Based on [LION](https://github.com/anmi2004/LION) by Stefan Moisei, Cary-rowen, anmi2004 and hwf1324.
 - Distributed under the **GNU General Public License v2 or later** (GPL-2.0-or-later); the full text is in `COPYING.txt` in the bundle or repository.
 - Original authorship is fully preserved; lite edition and UI wording by xiaoshunxing.
+- Built-in RapidOCR mode uses the separate **rapidocr-nvda** add-on (service API v1; see its project for authors).
+  It is not bundled with this add-on; LION only calls its public service API.
 - This add-on is based on LION; we are not affiliated with NV Access or the original authors.
 
 [![powered by dsh](../dsh-badge.png)](https://github.com/deepseek-ai/deepseek-harness)

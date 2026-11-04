@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: 'LION-modified' '3.3.8'\n"
+"Project-Id-Version: 'LION-modified' '3.3.9'\n"
 "Report-Msgid-Bugs-To: 'nvda-translations@groups.io'\n"
 "POT-Creation-Date: 2026-10-18 02:00+0800\n"
 "PO-Revision-Date: 2026-10-18 02:00+0800\n"
@@ -406,3 +406,366 @@ msgstr "令牌有效（HTTP %s）。"
 #: globalPlugins/lion/ocrClient.py
 msgid "Endpoint not found: %s"
 msgstr "端点不存在：%s"
+
+
+# ---- 3.3.9: 识别方式、内置 RapidOCR 与高级参数 ----
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Follow official"
+msgstr "跟随官方"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "On"
+msgstr "开"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Off"
+msgstr "关"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Built-in RapidOCR advanced settings"
+msgstr "内置 RapidOCR 高级设置"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Restore all official defaults"
+msgstr "全部恢复官方默认"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Please enter a number (-1 means follow the official default)."
+msgstr "请输入数字（-1 表示跟随官方默认）。"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Value out of range: %(minimum)s to %(maximum)s."
+msgstr "数值超出范围：%(minimum)s 到 %(maximum)s。"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Restored all official defaults (applied after you confirm)."
+msgstr "已恢复全部官方默认值（确定后生效）。"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Input error"
+msgstr "输入有误"
+
+#: src/globalPlugins/lion/advancedDialog.py
+msgid "Applied (takes effect after you confirm the settings panel)."
+msgstr "已应用（确定设置后生效）。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Image and global"
+msgstr "图像与全局"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Max image side (px)"
+msgstr "图像最大边长（像素）"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.max_side_len; official default 2000. Larger images are scaled down."
+msgstr "Global.max_side_len；官方默认 2000，超过则等比缩小。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Min image side (px)"
+msgstr "图像最小边长（像素）"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.min_side_len; official default 30. Smaller images are scaled up."
+msgstr "Global.min_side_len；官方默认 30，小于则等比放大。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Min padded height (px)"
+msgstr "补边最小高度（像素）"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.min_height; official default 30. Used when padding single-line crops."
+msgstr "Global.min_height；官方默认 30，单行文字截图补边时使用。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Padding aspect ratio"
+msgstr "补边宽高比阈值"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.width_height_ratio; official default 8. Wider text is padded vertically."
+msgstr "Global.width_height_ratio；官方默认 8，宽高比超过则上下补边。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Preprocess image"
+msgstr "启用图像预处理"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.use_preprocess_img; official default on. Turn off to ignore the side-length limits."
+msgstr "Global.use_preprocess_img；官方默认打开，关闭后边长参数不生效。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Vertical padding"
+msgstr "启用垂直补边"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.use_vertical_padding; official default on. Turn off to ignore padding settings."
+msgstr "Global.use_vertical_padding；官方默认打开，关闭后补边参数不生效。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Return word boxes"
+msgstr "返回逐字坐标"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Global.return_word_box; official default off. Needed for word-level navigation in the NVDA result window."
+msgstr "Global.return_word_box；官方默认关闭，NVDA 结果窗口的逐字定位需要它。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Text detection"
+msgstr "文本检测"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Binarisation threshold"
+msgstr "二值化阈值"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.thresh; official default 0.3."
+msgstr "Det.thresh；官方默认 0.3。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Box threshold"
+msgstr "文本框阈值"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.box_thresh; official default 0.5."
+msgstr "Det.box_thresh；官方默认 0.5。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Box unclip ratio"
+msgstr "文本框扩边比例"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.unclip_ratio; official default 1.6."
+msgstr "Det.unclip_ratio；官方默认 1.6。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Max candidates"
+msgstr "最大候选框数"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.max_candidates; official default 1000."
+msgstr "Det.max_candidates；官方默认 1000。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Side limit type"
+msgstr "边长限制方式"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.limit_type; official default min."
+msgstr "Det.limit_type；官方默认 min。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Score mode"
+msgstr "评分模式"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.score_mode; official default fast."
+msgstr "Det.score_mode；官方默认 fast。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Dilation"
+msgstr "膨胀处理"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Det.use_dilation; official default on."
+msgstr "Det.use_dilation；官方默认打开。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Orientation and recognition"
+msgstr "方向分类与识别"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Orientation threshold"
+msgstr "方向分类阈值"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Cls.cls_thresh; official default 0.9."
+msgstr "Cls.cls_thresh；官方默认 0.9。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Orientation batch size"
+msgstr "方向分类批大小"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Cls.cls_batch_num; official default 6."
+msgstr "Cls.cls_batch_num；官方默认 6。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Recognition batch size"
+msgstr "识别批大小"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Rec.rec_batch_num; official default 6."
+msgstr "Rec.rec_batch_num；官方默认 6。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Engine and threads"
+msgstr "引擎与线程"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Inference threads"
+msgstr "推理线程数"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "EngineConfig.onnxruntime.intra_op_num_threads; official default -1 (auto)."
+msgstr "EngineConfig.onnxruntime.intra_op_num_threads；官方默认 -1（自动）。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "Operator threads"
+msgstr "算子并行线程数"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "EngineConfig.onnxruntime.inter_op_num_threads; official default -1 (auto)."
+msgstr "EngineConfig.onnxruntime.inter_op_num_threads；官方默认 -1（自动）。"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "All follow RapidOCR"
+msgstr "全部跟随 RapidOCR"
+
+#: src/globalPlugins/lion/builtinParams.py
+msgid "%(count)d customised"
+msgstr "已自定义 %(count)d 项"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "External PaddleOCR"
+msgstr "外部 PaddleOCR"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Built-in RapidOCR"
+msgstr "内置 RapidOCR"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Connects to a separately running PaddleOCR service."
+msgstr "连接单独运行的 PaddleOCR 服务。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Calls the RapidOCR add-on inside NVDA; works fully offline."
+msgstr "调用 NVDA 内的 RapidOCR 插件，完全离线。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Not detected."
+msgstr "未检测到。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Not ready (missing models or disabled)."
+msgstr "未就绪（缺模型或已禁用）。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Ready (detection: %(det)s; recognition: %(rec)s)."
+msgstr "已就绪（检测：%(det)s；识别：%(rec)s）。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Change the models and language in Settings → RapidOCR."
+msgstr "模型与语言请在 设置 → RapidOCR 中修改。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "PaddleOCR parameter textRecScoreThresh: lines below this score are dropped."
+msgstr "PaddleOCR 参数 textRecScoreThresh：低于该分数的行会被丢弃。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "RapidOCR parameter Global.text_score: lines below this score are dropped."
+msgstr "RapidOCR 参数 Global.text_score：低于该分数的行会被丢弃。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "PaddleOCR parameter textDetLimitSideLen: 0 uses the service default."
+msgstr "PaddleOCR 参数 textDetLimitSideLen：0 表示使用服务端默认值。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "RapidOCR parameter Det.limit_side_len: 0 uses the official default (736)."
+msgstr "RapidOCR 参数 Det.limit_side_len：0 表示使用官方默认值（736）。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Test the external PaddleOCR service and fetch its model list."
+msgstr "测试外部 PaddleOCR 服务并获取模型列表。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Show the status and current models of the built-in RapidOCR add-on."
+msgstr "显示内置 RapidOCR 插件的状态与当前模型。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Maximum time to wait for one OCR request."
+msgstr "单次 OCR 请求的最长等待时间。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Edit the optional parameters passed to RapidOCR."
+msgstr "编辑传给 RapidOCR 的可选参数。"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Basic"
+msgstr "基本"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Crop area"
+msgstr "裁剪区域"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "De-duplication"
+msgstr "去重"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "OCR method, external PaddleOCR service and OCR regions"
+msgstr "识别方式、外部 PaddleOCR 服务与识别区域"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "External PaddleOCR service"
+msgstr "外部 PaddleOCR 服务"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "&Advanced..."
+msgstr "高级选项(&A)…"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "OCR method"
+msgstr "识别方式"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Recognition &method:"
+msgstr "识别方式(&m)："
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Recognition parameters"
+msgstr "识别参数"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "Speech"
+msgstr "朗读"
+
+#: src/globalPlugins/lion/lionGui.py
+msgid "OCR regions"
+msgstr "识别区域"
+
+#: src/globalPlugins/lion/ocrClient.py
+msgid "Built-in RapidOCR error code: %s"
+msgstr "内置 RapidOCR 错误代码：%s"
+
+#: src/globalPlugins/lion/ocrClient.py
+msgid "Built-in RapidOCR is not ready: %s"
+msgstr "内置 RapidOCR 尚未就绪：%s"
+
+#: src/globalPlugins/lion/ocrClient.py
+msgid "Built-in RapidOCR model is unavailable: %s"
+msgstr "内置 RapidOCR 模型不可用：%s"
+
+#: src/globalPlugins/lion/ocrClient.py
+msgid "Built-in RapidOCR failed."
+msgstr "内置 RapidOCR 失败。"
+
+#: src/globalPlugins/lion/ocrClient.py
+msgid "The built-in RapidOCR add-on is not installed or not enabled."
+msgstr "未安装或未启用内置 RapidOCR 插件。"
+
+# ---- 3.3.9: 跨行字符串 ----
+#: globalPlugins/lion/lionGui.py
+msgid "External PaddleOCR sends screenshots to the configured service; Built-in RapidOCR runs inside NVDA without network access."
+msgstr "外部 PaddleOCR 把截图发送到配置的服务；内置 RapidOCR 在 NVDA 内运行，不访问网络。"
+
+#: globalPlugins/lion/lionGui.py
+msgid "Choose how repeated text is handled. Classic compares text similarity; commit reads once when stable; incremental reads as it grows; off reads every change."
+msgstr "选择重复文本的处理方式。经典：比较文本相似度；稳定后念一次：文本稳定后朗读一次；跟读增量：随文本增长朗读新增部分；关闭：每次变化都朗读。"
+
+#: globalPlugins/lion/lionGui.py
+msgid "Only used by the classic strategy: text is read when similarity is below this threshold. Lower values are stricter."
+msgstr "仅经典去重使用：相似度低于该阈值时朗读；数值越低越严格。"
+
+#: globalPlugins/lion/advancedDialog.py
+msgid "Values of -1 or “Follow official” are not written to the parameters, so RapidOCR uses its official defaults. A specific value overrides this call only; if RapidOCR has locked the same parameter itself, RapidOCR wins. Adjust the minimum recognition score, detection longest side and request timeout in the settings panel."
+msgstr "数值 -1 或“跟随官方”表示不写入参数，由 RapidOCR 使用官方默认；填写具体值只覆盖本次调用；若 RapidOCR 自己锁定了同一项，以 RapidOCR 为准。最低识别分数、检测最长边、请求超时请在设置面板中调整。"

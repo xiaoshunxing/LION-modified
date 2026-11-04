@@ -27,6 +27,9 @@ Desktop.ini
 venv/
 env/
 
+# External companion project (local only, not part of this repository)
+rapidocr-nvda/
+
 # Secrets - never commit
 .env
 api_token.txt

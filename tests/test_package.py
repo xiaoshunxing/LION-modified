@@ -36,7 +36,7 @@ if _configobj is not None:
 	ConfigObj, Validator, VdtTypeError, VdtValueError = _configobj
 
 EXPECTED_NAME = "LION-modified"
-EXPECTED_VERSION = "3.3.8"
+EXPECTED_VERSION = "3.3.9"
 
 #: 取自 NVDA 2026.3 的 addonHandler.AddonManifest.configspec
 MANIFEST_SPEC = """
@@ -129,6 +129,8 @@ class BundleStructureTests(unittest.TestCase):
 			"manifest.ini",
 			"globalPlugins/lion/__init__.py",
 			"globalPlugins/lion/ocrClient.py",
+			"globalPlugins/lion/builtinParams.py",
+			"globalPlugins/lion/advancedDialog.py",
 			"globalPlugins/lion/lionGui.py",
 			"globalPlugins/lion/regions.py",
 			"installTasks.py",
@@ -200,6 +202,7 @@ class BundleStructureTests(unittest.TestCase):
 			"变更日志里原版内容必须在前",
 		)
 		self.assertIn("使用正则过滤识别文本", changelog)
+		self.assertIn("版本 3.3.9", changelog)
 		self.assertIn("版本 3.3.8", changelog)
 		self.assertIn("版本 3.3.7", changelog)
 		self.assertIn("版本 3.3.2", changelog)

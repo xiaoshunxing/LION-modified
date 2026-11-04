@@ -11,7 +11,8 @@
     变体：
       -Variant full（默认）完整版，源目录 src/
       -Variant lite        简洁版，源目录 variants/lite/src/，
-                           打包前把完整版的 ocrClient.py 复制进临时 staging（客户端单一真源）
+                           打包前把完整版的 ocrClient.py / builtinParams.py / advancedDialog.py
+                           复制进临时 staging（共享实现单一真源）
 
 .NOTES
     只写 dist/ 与 tests/artifacts/；不安装插件、不改动 NVDA 配置。
@@ -35,14 +36,16 @@ $dist = Join-Path $root 'dist'
 $artifacts = Join-Path $root 'tests\artifacts'
 $stage = $null
 if ($Variant -eq 'lite') {
-	# lite 版的 ocrClient.py 不存源码副本：打包前从完整版复制到临时 staging，
-	# 保证两个插件的客户端始终一致（单一真源）。
+	# lite 版的 ocrClient.py / builtinParams.py / advancedDialog.py 不存源码副本：
+	# 打包前从完整版复制到临时 staging，保证两个插件共用同一份实现（单一真源）。
 	$stage = Join-Path $root 'build\lite'
 	if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 	New-Item -ItemType Directory -Force -Path (Join-Path $stage 'globalPlugins\lionlite') | Out-Null
 	Copy-Item -Path (Join-Path $root 'variants\lite\src\*') -Destination $stage -Recurse -Force
-	Copy-Item -Path (Join-Path $root 'src\globalPlugins\lion\ocrClient.py') `
-		-Destination (Join-Path $stage 'globalPlugins\lionlite\ocrClient.py') -Force
+	foreach ($shared in 'ocrClient.py', 'builtinParams.py', 'advancedDialog.py') {
+		Copy-Item -Path (Join-Path $root "src\globalPlugins\lion\$shared") `
+			-Destination (Join-Path $stage "globalPlugins\lionlite\$shared") -Force
+	}
 	$src = $stage
 } else {
 	$src = Join-Path $root 'src'
@@ -161,6 +164,7 @@ foreach ($entry in $entries) {
 	}
 }
 foreach ($required in 'manifest.ini', 'installTasks.py', "$packageEntry/__init__.py", "$packageEntry/ocrClient.py",
+	"$packageEntry/builtinParams.py", "$packageEntry/advancedDialog.py",
 	"$packageEntry/lionGui.py", 'doc/zh_CN/readme.html', 'doc/en/readme.html', 'doc/dsh-badge.png',
 	'locale/zh_CN/LC_MESSAGES/nvda.mo', 'locale/zh_CN/LC_MESSAGES/nvda.po') {
 	if ($entries -notcontains $required) { $problems += "缺少必需条目：$required" }

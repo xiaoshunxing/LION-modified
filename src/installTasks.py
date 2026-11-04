@@ -19,6 +19,11 @@ SECTION = "LION-modified"
 
 #: 与 globalPlugins/lion/__init__.py 的 confspec 逐项一致（测试用 AST 断言）。
 SPEC = {
+	# ---- 识别方式 ----
+	# service = 外部 PaddleOCR HTTP 服务（默认）；builtin = NVDA 内的 RapidOCR 插件
+	"backend": "option('service', 'builtin', default='service')",
+	# 内置 RapidOCR 的高级调用参数（JSON）：只保存非 -1/非跟随项
+	"builtinAdvanced": "string(default='{}')",
 	# ---- 外部 OCR 服务 ----
 	"serviceUrl": "string(default='http://127.0.0.1:23353')",
 	"model": "string(default='/ocr')",

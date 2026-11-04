@@ -28,7 +28,13 @@ addonHandler.initTranslation()
 from . import dedup  # noqa: E402 - 必须在 initTranslation 之后
 from . import regions as regionModel  # noqa: E402
 from .lionGui import LIONSettingsPanel  # noqa: E402
-from .ocrClient import DEFAULT_MODEL, HttpOcrClient, splitServiceUrl  # noqa: E402
+from .ocrClient import (  # noqa: E402
+	DEFAULT_MODEL,
+	HttpOcrClient,
+	buildClient,
+	normalizeBackend,
+	splitServiceUrl,
+)
 
 #: 兼容旧调用点：3.3.2 的相似度比较函数迁移到了 dedup 模块。
 similarityRatio = dedup.similarityRatio
@@ -50,6 +56,11 @@ except Exception:  # noqa: BLE001 - 非 Windows 或调用失败时退化为 PIL 
 CONFIG_SECTION = "LION-modified"
 
 confspec = {
+	# ---- 识别方式 ----
+	# service = 外部 PaddleOCR HTTP 服务（3.3.8 默认）；builtin = NVDA 内的 RapidOCR 插件
+	"backend": "option('service', 'builtin', default='service')",
+	# 内置 RapidOCR 的高级调用参数（JSON）：只保存非 -1/非跟随项，空对象 = 全部跟随
+	"builtinAdvanced": "string(default='{}')",
 	# ---- 外部 OCR 服务 ----
 	# 3.3.6 起 serviceUrl 是"服务基址"（可含反向代理路径前缀），具体打哪个端点由 model 决定
 	"serviceUrl": "string(default='http://127.0.0.1:23353')",
@@ -129,19 +140,10 @@ ensureBaseOnlySection()
 reportProfileOverrides()
 
 
-def makeOcrClient(cfg=None) -> HttpOcrClient:
-	"""按当前设置构造一个 OCR 客户端。"""
+def makeOcrClient(cfg=None):
+	"""按当前设置构造一个 OCR 客户端（外部服务或 NVDA 内置 RapidOCR）。"""
 	cfg = config.conf[CONFIG_SECTION] if cfg is None else cfg
-	return HttpOcrClient(
-		url=cfg.get("serviceUrl", ""),
-		model=cfg.get("model", ""),
-		token=cfg.get("serviceToken", ""),
-		timeout=cfg.get("requestTimeout", 15.0),
-		visualize=cfg.get("visualize", False),
-		score_thresh=cfg.get("scoreThresh", 0.0),
-		det_limit_side_len=cfg.get("detLimitSideLen", 0),
-		image_format="PNG" if int(cfg.get("imageFormat", 1) or 0) == 0 else "JPEG",
-	)
+	return buildClient(cfg)
 
 
 def registerSettingsPanel(panelClass) -> None:
@@ -270,6 +272,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		"""客户端相关设置的快照；设置一变就重建客户端。"""
 		conf = config.conf[CONFIG_SECTION]
 		return (
+			normalizeBackend(conf.get("backend", "service")),
+			conf.get("builtinAdvanced", "{}"),
 			conf["serviceUrl"],
 			conf["model"],
 			conf["serviceToken"],
@@ -280,7 +284,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			int(conf["detLimitSideLen"]),
 		)
 
-	def ocrClient(self) -> HttpOcrClient:
+	def ocrClient(self):
 		"""返回按当前设置缓存的 OCR 客户端，设置变化时自动重建。
 
 		轮询期间不再"每个区域、每一帧"新建客户端；只有在设置（地址/模型/令牌/
@@ -500,7 +504,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					)
 					image = self.captureRegionImage(rect)
 				client = self.ocrClient()
-				result = client.runBytes(client.encodeImage(image))
+				result = client.runImage(image)
 			except Exception as error:  # noqa: BLE001 - 单区域失败不影响其它区域
 				message = str(error)
 				logHandler.log.error("LION: 区域 [%s] 截图/识别异常：%s", label, message, exc_info=True)

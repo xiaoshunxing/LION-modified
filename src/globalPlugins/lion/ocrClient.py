@@ -15,9 +15,11 @@ NVDA 自身打包库的版本差异。
 from __future__ import annotations
 
 import base64
+import builtins
 import json
 import logging
 import re
+import sys
 import threading
 import urllib.error
 import urllib.parse
@@ -25,6 +27,8 @@ import urllib.request
 from io import BytesIO
 
 import addonHandler
+
+from .builtinParams import loadAdvanced
 
 addonHandler.initTranslation()
 
@@ -58,6 +62,19 @@ MARKUP_PREFIXES = ("<table", "<html", "<img", "![")
 HTTP_STATUS_TO_CODE = {401: 904, 403: 904, 404: 904, 429: 904, 500: 904}
 
 IMAGE_FORMATS = ("PNG", "JPEG")
+
+#: 识别方式：外部 PaddleOCR HTTP 服务 / NVDA 进程内的 RapidOCR 插件。
+BACKENDS = ("service", "builtin")
+DEFAULT_BACKEND = "service"
+
+#: rapidocr-nvda 暴露的服务入口（两处都认，兼容其卸载/重载）。
+RAPIDOCR_FACTORY_ATTR = "_rapidOcrService"
+RAPIDOCR_MODULE = "rapid_ocr_service"
+
+#: 本插件内部错误码（与 HTTP 的 901-905 并列）：
+#: 906 内置识别不可用（未安装/未启用/设置中禁用）；907 内置模型不可用。
+CODE_LOCAL_UNAVAILABLE = 906
+CODE_LOCAL_MODEL = 907
 
 
 def readImageFormat(value) -> str:
@@ -160,6 +177,117 @@ def normalizeModel(raw) -> str:
 	if not isinstance(raw, str):
 		return ""
 	return raw.strip()
+
+
+def normalizeBackend(raw) -> str:
+	"""把配置里的识别方式归一化为 ``service`` / ``builtin``。
+
+	未知值一律回退到 ``service``（3.3.8 的既有行为），保证旧配置与手写
+	错误值都不会让识别直接失效。
+	"""
+	text = str(raw or "").strip().lower()
+	return text if text in BACKENDS else DEFAULT_BACKEND
+
+
+def getRapidOcrService():
+	"""取得正在运行的 rapidocr-nvda 服务对象；未安装/已卸载时返回 None。
+
+	rapidocr-nvda 同时挂 ``builtins._rapidOcrService`` 与
+	``sys.modules["rapid_ocr_service"]``，这里两者都试，任一成功即可。
+	任何异常都吞掉：内置识别只是可选能力，不能影响外部服务路径。
+	"""
+	factory = getattr(builtins, RAPIDOCR_FACTORY_ATTR, None)
+	if callable(factory):
+		try:
+			service = factory()
+		except Exception:  # noqa: BLE001 - 可选依赖，探测失败按未安装处理
+			service = None
+		if service is not None:
+			return service
+	module = sys.modules.get(RAPIDOCR_MODULE)
+	getter = getattr(module, "getService", None)
+	if callable(getter):
+		try:
+			return getter()
+		except Exception:  # noqa: BLE001
+			return None
+	return None
+
+
+def rapidOcrInfo() -> dict:
+	"""只读描述内置 RapidOCR 的状态，供设置面板展示。
+
+	返回字典键：
+
+	* ``installed``：服务对象是否存在；
+	* ``apiVersion``：服务 API 版本（缺失按 1）；
+	* ``enabled`` / ``ready``：rapidOcr 设置里是否启用 / 引擎是否已加载；
+	* ``models``：服务返回的模型列表（每项含 task/usable/id/key/path 等）；
+	* ``selection``：当前选中的模型名（来自引擎状态，可能为空）；
+	* ``available``：已安装、已启用且至少有一个可用 det 与 rec 模型。
+
+	永不抛异常；任何字段缺失都给出安全默认值。
+	"""
+	info = {
+		"installed": False,
+		"apiVersion": 0,
+		"enabled": False,
+		"ready": False,
+		"models": [],
+		"selection": {},
+		"available": False,
+	}
+	service = getRapidOcrService()
+	if service is None:
+		return info
+	info["installed"] = True
+	try:
+		info["apiVersion"] = int(getattr(service, "apiVersion", 1) or 1)
+	except (TypeError, ValueError):
+		info["apiVersion"] = 1
+	try:
+		status = service.getStatus() or {}
+	except Exception:  # noqa: BLE001 - 状态探测失败按“未就绪”处理
+		status = {}
+	if not isinstance(status, dict):
+		status = {}
+	info["enabled"] = bool(status.get("enabled", True))
+	info["ready"] = bool(status.get("ready", False))
+	models = status.get("models")
+	if isinstance(models, list):
+		info["models"] = models
+	engine = status.get("engine")
+	if isinstance(engine, dict):
+		selection = engine.get("models")
+		if isinstance(selection, dict):
+			info["selection"] = dict(selection)
+	usable = [
+		model
+		for model in info["models"]
+		if isinstance(model, dict) and model.get("usable")
+	]
+	hasDet = any(model.get("task") == "det" for model in usable)
+	hasRec = any(model.get("task") == "rec" for model in usable)
+	info["available"] = bool(info["enabled"] and (hasDet and hasRec))
+	# 极少数情况下服务只报告“引擎已加载”而拿不到模型清单：仍视为可用。
+	if not info["available"] and info["ready"] and not info["models"]:
+		info["available"] = True
+	return info
+
+
+def _toFloat(value, default: float) -> float:
+	try:
+		number = float(value)
+	except (TypeError, ValueError):
+		return default
+	return number if number > 0 else default
+
+
+def _toInt(value, default: int = 0) -> int:
+	try:
+		return int(value)
+	except (TypeError, ValueError):
+		return default
 
 
 def composeUrl(base, model="") -> str:
@@ -403,6 +531,13 @@ class HttpOcrClient:
 		else:
 			image.save(buffered, format="PNG")
 		return buffered.getvalue()
+
+	def runImage(self, image):
+		"""识别一张 PIL 图像（主循环统一入口）。
+
+		外部服务需要先把图像编码后 POST；保留 ``runBytes`` 供探测与旧调用点使用。
+		"""
+		return self.runBytes(self.encodeImage(image))
 
 	def buildPayload(self, imageBytes: bytes, fileType: int = 1) -> dict:
 		"""构造 `/ocr` 请求体。
@@ -761,3 +896,188 @@ def _tinyImageBytes():
 	except Exception:  # noqa: BLE001 - 无 PIL 时退化为只探活
 		return None
 	return _TINY_IMAGE
+
+
+# --------------------------------------------------------------- 内置识别
+
+
+def _lineValues(line):
+	"""同时兼容 rapidocr-nvda 的 OcrLine 数据类与普通字典。"""
+	if isinstance(line, dict):
+		return line.get("text", ""), line.get("score", 0.0)
+	return getattr(line, "text", ""), getattr(line, "score", 0.0)
+
+
+class RapidOcrClient:
+	"""调用 NVDA 进程内 rapidocr-nvda 服务的客户端（其公开服务 API v1）。
+
+	与 :class:`HttpOcrClient` 保持相同的调用面（``runImage`` / ``runBytes`` /
+	``lastError`` / ``lastErrorBrief``），但图像直接以 PIL 对象交给 RapidOCR，
+	不编码、不联网。识别参数只使用 rapidocr-nvda 已公开的调用方参数：
+
+	* 基础项 ``textScore``、``detLimitSideLen``（来自设置面板，优先）；
+	* 其余 ``builtinAdvanced``（高级对话框，缺省项不会写入）。
+
+	模型与语言不在调用参数里，由 RapidOCR 自己的设置管理（其官方用法：
+	模型路径/语言是构造参数，不是按次参数）。
+	"""
+
+	def __init__(
+		self,
+		timeout: float = 15.0,
+		score_thresh: float = 0.0,
+		det_limit_side_len: int = 0,
+		advanced="{}",
+	):
+		try:
+			self.timeout = float(timeout)
+		except (TypeError, ValueError):
+			self.timeout = 15.0
+		if self.timeout <= 0:
+			self.timeout = 15.0
+		try:
+			self.score_thresh = float(score_thresh)
+		except (TypeError, ValueError):
+			self.score_thresh = 0.0
+		try:
+			self.det_limit_side_len = int(det_limit_side_len)
+		except (TypeError, ValueError):
+			self.det_limit_side_len = 0
+		self.advanced = loadAdvanced(advanced)
+		#: 最近一次失败的说明；用 thread local 避免后台线程与界面线程互覆盖。
+		self._context = threading.local()
+
+	# ---------------------------------------------------------------- 上下文
+
+	def _setContext(self, code: int = 0, message: str = "") -> None:
+		self._context.code = code
+		self._context.message = message
+
+	def _getContext(self, name: str, default=""):
+		return getattr(self._context, name, default)
+
+	@property
+	def lastError(self) -> str:
+		"""最近一次失败的完整描述。"""
+		message = self._getContext("message", "")
+		code = self._getContext("code", 0)
+		if message:
+			return message
+		if code:
+			return _("Built-in RapidOCR error code: %s") % code
+		return _("Unknown error")
+
+	@property
+	def lastErrorBrief(self) -> str:
+		"""面向语音提示的简短原因。"""
+		return self.lastError
+
+	# ------------------------------------------------------------------ 参数
+
+	def params(self) -> dict:
+		"""组装下发给 rapidocr-nvda 的调用方参数（不传任何未公开项）。"""
+		params = dict(self.advanced)
+		if self.score_thresh > 0:
+			params["textScore"] = self.score_thresh
+		if self.det_limit_side_len > 0:
+			params["detLimitSideLen"] = self.det_limit_side_len
+		return params
+
+	def isAvailable(self) -> bool:
+		"""内置服务当前是否可用（供界面/测试使用，不触发识别）。"""
+		return bool(rapidOcrInfo().get("available"))
+
+	# ------------------------------------------------------------------ 识别
+
+	def _fail(self, code: int, message: str) -> dict:
+		self._setContext(code, message)
+		log.error("LION: 内置 RapidOCR 失败（code=%s）：%s", code, message)
+		return {"code": code, "data": message}
+
+	def _errorFromException(self, error) -> dict:
+		code = str(getattr(error, "code", "") or "")
+		message = str(getattr(error, "message", "") or error)
+		if code == "TIMEOUT":
+			return self._fail(903, _("Request timed out after %s seconds") % self.timeout)
+		if code == "NOT_READY":
+			return self._fail(
+				CODE_LOCAL_UNAVAILABLE,
+				_("Built-in RapidOCR is not ready: %s") % message,
+			)
+		if code in ("NO_MODEL", "MODEL_INVALID", "VERIFY_FAILED"):
+			return self._fail(
+				CODE_LOCAL_MODEL,
+				_("Built-in RapidOCR model is unavailable: %s") % message,
+			)
+		return self._fail(904, message or _("Built-in RapidOCR failed."))
+
+	def runImage(self, image):
+		"""识别一张 PIL 图像，返回与外部服务相同的 ``{"code", "data"}``。"""
+		service = getRapidOcrService()
+		if service is None:
+			return self._fail(
+				CODE_LOCAL_UNAVAILABLE,
+				_("The built-in RapidOCR add-on is not installed or not enabled."),
+			)
+		params = self.params()
+		try:
+			result = service.recognize(
+				image,
+				params=params or None,
+				timeout=self.timeout,
+			)
+		except Exception as error:  # noqa: BLE001 - 统一映射成返回码，单区域失败不抛
+			return self._errorFromException(error)
+		if isinstance(result, dict):
+			rawLines = result.get("lines") or ()
+		else:
+			rawLines = getattr(result, "lines", None) or ()
+		lines = []
+		for line in rawLines:
+			text, score = _lineValues(line)
+			if not isinstance(text, str) or not text.strip():
+				continue
+			try:
+				score = float(score)
+			except (TypeError, ValueError):
+				score = 0.0
+			if self.score_thresh > 0 and score < self.score_thresh:
+				continue
+			lines.append({"text": text, "score": score})
+		self._setContext(0, "")
+		return {"code": 100, "data": lines}
+
+	def runBytes(self, data):
+		"""兼容旧调用点；内置识别直接接受图像对象。"""
+		return self.runImage(data)
+
+
+def buildClient(cfg):
+	"""按当前设置构造 OCR 客户端。
+
+	``service``（默认）返回 :class:`HttpOcrClient`，``builtin`` 返回
+	:class:`RapidOcrClient`；非法/缺失的 backend 归一化为 ``service``，
+	保证旧配置与外部服务路径完全不变。
+	"""
+	cfg = cfg or {}
+	backend = normalizeBackend(cfg.get("backend", DEFAULT_BACKEND))
+	timeout = _toFloat(cfg.get("requestTimeout", 15.0), 15.0)
+	scoreThresh = _toFloat(cfg.get("scoreThresh", 0.0), 0.0)
+	detLimitSideLen = _toInt(cfg.get("detLimitSideLen", 0), 0)
+	if backend == "builtin":
+		return RapidOcrClient(
+			timeout=timeout,
+			score_thresh=scoreThresh,
+			det_limit_side_len=detLimitSideLen,
+			advanced=cfg.get("builtinAdvanced", "{}"),
+		)
+	return HttpOcrClient(
+		url=cfg.get("serviceUrl", ""),
+		model=cfg.get("model", ""),
+		token=cfg.get("serviceToken", ""),
+		timeout=timeout,
+		visualize=cfg.get("visualize", False),
+		score_thresh=scoreThresh,
+		det_limit_side_len=detLimitSideLen,
+		image_format="PNG" if _toInt(cfg.get("imageFormat", 1), 1) == 0 else "JPEG",
+	)

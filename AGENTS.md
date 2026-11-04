@@ -10,10 +10,17 @@
 
 - NVDA 全局插件：完整版 `LION-modified` 与 lite `LION-modified-lite`，共用同一发布号；两个插件可同时安装。
 - 完整版源码：`src/globalPlugins/lion/`；lite 源码：`variants/lite/src/globalPlugins/lionlite/`。
-- lite 的 `ocrClient.py` **不保存副本**：打包时从完整版复制到 staging（`build/lite/`）。
-- 识别后端是**外部 PaddleOCR HTTP 服务**（默认示例 `http://127.0.0.1:23353`），插件不内置引擎、模型或 PIL。
+- 共享模块以完整版为单一真源：lite 的 `ocrClient.py`、`builtinParams.py`、`advancedDialog.py` **不保存副本**，
+  打包时从完整版复制到 staging（`build/lite/`）。
+- 识别方式二选一：**外部 PaddleOCR HTTP 服务**（默认示例 `http://127.0.0.1:23353`）或 **内置 RapidOCR**
+  （调用 NVDA 进程内的 rapidocr-nvda 插件，服务 API v1，完全离线）。插件不内置引擎、模型或 PIL。
+- `rapidocr-nvda` 是**可选的独立插件，不纳入本仓库、不随包分发**；LION 只消费其公开服务接口，
+  不写对方配置、不改对方代码，模型与语言由 rapidocr-nvda 自己的设置管理。
+- 配置键 `backend`（`option('service', 'builtin')`，默认 `service`）选择识别方式；
+  `builtinAdvanced`（JSON 字符串，默认 `'{}'`）只保存内置 RapidOCR 的非缺省高级参数。
 - 配置节：`LION-modified` / `LION-modified-lite`，与原版 LION 的 `lion` 完全独立。
-- 最低 NVDA 2026.1；当前 `lastTestedNVDAVersion = 2026.3`（以 [src/manifest.ini](src/manifest.ini) 为准）。
+- 最低 NVDA 2026.1（内置 RapidOCR 模式需 NVDA 2026.3+ 并安装 rapidocr-nvda，其最低要求也是 2026.3）；
+  当前 `lastTestedNVDAVersion = 2026.3`（以 [src/manifest.ini](src/manifest.ini) 为准）。
 - 许可 GPL-2.0-or-later；保留上游作者与 [NOTICE.md](NOTICE.md)、[COPYING.txt](COPYING.txt)。
 - 产物：`dist/*.nvda-addon` 与 `*.files.txt`；`dist/`、`build/`、`tests/artifacts/` 均不入库。
 
@@ -23,6 +30,11 @@
 - 不提交：令牌、`vscode`/本机绝对路径、`dist/`、`build/`、`tests/artifacts/`、`__pycache__`、日志。
 - Python 代码用 **tab** 缩进，注释以中文为主；新增/修改界面字符串必须可翻译。
 - 改 `src/` 时同步检查 `variants/lite/src/`，保持完整版与 lite 行为/客户端一致。
+- **不修改 rapidocr-nvda**（含其代码、配置、模型与打包）；内置参数只经其公开服务 API 传入，
+  模型/语言不做按次选择（RapidOCR 官方用法中它们是构造参数），界面只读展示其状态。
+- 界面必须无障碍：设置面板与高级参数页用 `wx.StaticBoxSizer` 命名分组，输入控件前置 `wx.StaticText`
+  标签（`addLabeledControl` / `associateElements`），对话框用标准 OK/Cancel 并设置 Esc/Enter 与初始焦点；
+  禁止 `wx.SpinCtrlDouble`、`wx.DirPickerCtrl` 和用 `SetName()` 当标签。
 - `installTasks.py` 必须自包含：内联 `SPEC`、**不 import `globalPlugins.*`**、不写 `onUninstall`、不调用 `unregisterSection`。
 - 配置键增删时，两个变体的 `installTasks.py` 的 `SPEC` 与插件 `confspec` 必须同步（测试用 AST 断言）。
 - 界面字符串改动必须同步 `.po` 并重编 `.mo`；`Project-Id-Version` 随版本更新。
@@ -59,6 +71,10 @@
 ### 3. 代码实现
 
 - 先完整版，再 lite；共享逻辑不要复制到 lite。
+- 识别后端统一经 `ocrClient.buildClient(cfg)` 选择：`backend=service` 返回 `HttpOcrClient`，`backend=builtin`
+  返回 `RapidOcrClient`；主循环只调 `runImage(image)`，两种客户端调用面一致。
+- 内置参数的 schema/缺省语义放在 `builtinParams.py`（19 项、4 组、`-1`/空串=不写入），
+  高级参数对话框在 `advancedDialog.py`；不要把这些实现复制进 lite。
 - 异常路径：单区域/单次失败不影响其它区域；退出路径不抛异常；日志用 `logHandler` 且避免刷屏。
 - 向后兼容：旧配置自动迁移；新字段给默认值；读取用带默认值的 `get`，避免缺键 KeyError。
 - 面板注册/移除保持幂等；轮询等待用可唤醒事件，保证“停止识别”及时生效。
@@ -72,6 +88,8 @@
   - NVDA 2026.1/2026.2 无该 API，保持普通 profile-aware 行为（文档说明）；
   - base-only 生效后忽略并提示旧配置档案里的本插件值，不自动改用户档案。
 - 兼容 2026.1 时必须保留 `config.conf.spec[...]` 兜底。
+- 内置 RapidOCR 配置：`backend` 取 `service`（默认）/`builtin`；`builtinAdvanced` 是 JSON 字符串（默认 `'{}'`），
+  只存非 `-1`/非“跟随官方”的项；读取用 `builtinParams.loadAdvanced()` 清洗，未知键、越界值、基础项一律丢弃。
 
 ### 5. 去重与逐区域阈值专项
 
@@ -94,9 +112,11 @@
 1. 先中文后英文：README、CHANGELOG、`docs/release-notes/v<version>.md`、开发文档、中英手册同步。
 2. 手册改动后由打包脚本重新生成 `src/doc/*/readme.html`（不要手改 HTML）。
 3. 版本发布说明包含：本版变更、版本迭代摘要、下载链接、环境要求、许可。
-4. 署名规则（三形态，见第 2 节）：Markdown 链接徽章；手册本地 PNG 徽章；manifest 纯文本等价行。
-5. 例外：上游 LION 原文、GPL/BSD 许可证原文、第三方源码不加徽章（在 [AI-DISCLOSURE.md](AI-DISCLOSURE.md) 说明）。
-6. 文档测试会检查徽章、旧声明字面量、链接与计数；改文档后跑完整测试。
+4. 四份手册（完整版/lite × 中英）必须包含「识别方式」「内置 RapidOCR」「高级参数」「界面与无障碍」章节，
+   与当前实现和字符串保持一致；版本引用改当前版本，历史变更保留。
+5. 署名规则（三形态，见第 2 节）：Markdown 链接徽章；手册本地 PNG 徽章；manifest 纯文本等价行。
+6. 例外：上游 LION 原文、GPL/BSD 许可证原文、第三方源码不加徽章（在 [AI-DISCLOSURE.md](AI-DISCLOSURE.md) 说明）。
+7. 文档测试会检查徽章、旧声明字面量、链接与计数；改文档后跑完整测试。
 
 ### 8. 版本同步
 
@@ -105,12 +125,15 @@
   - `src/manifest.ini`、`variants/lite/src/manifest.ini`：`version`、描述标题、`changelog`、`lastTestedNVDAVersion`；
   - 两个 `locale/zh_CN/manifest.ini` 的标题与 changelog；
   - 两个 `.po` 的 `Project-Id-Version`（并重编 `.mo`）；
-  - 两份完整版手册与两份 lite 手册的版本引用；
+  - 两份完整版手册与两份 lite 手册的版本引用，以及「识别方式 / 内置 RapidOCR / 高级参数 / 界面与无障碍」章节；
   - `CHANGELOG.md`、`docs/release-notes/v<version>.md`；
   - `README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`docs/发布流程.md`、`docs/开发文档-中文.md`、`docs/DevGuide-EN.md`、issue 模板示例；
   - `tests/test_package.py` 的 `EXPECTED_VERSION`、`tests/test_manifest_and_config.py` 版本断言、`tests/test_lite_variant.py` 的 `LITE_VERSION`；
+  - `tests/test_accessibility.py`、`tests/test_builtin_params.py` 与界面/内置参数相关断言；
+  - lite 打包时从完整版复制的共享模块（`ocrClient.py`、`builtinParams.py`、`advancedDialog.py`）与完整版逐字节一致；
   - 包内文件清单变化时同步 `NOTICE.md`。
-- 改完用 `git grep -n '<旧版本号>'` 全仓库核对，历史版本条目保留。
+- 改完用 `git grep -n '<旧版本号>'` 全仓库核对，历史版本条目保留；`rapidocr-nvda` 的版本只在文档描述，
+  不修改其仓库、不随包分发。
 - `lastTestedNVDAVersion` 只在实际验证新版 NVDA 后提升；最低版本不得随意提高。
 
 ### 9. 打包与测试（**先打包，再跑全量测试**）
@@ -134,7 +157,9 @@ python -m unittest discover -s tests -p 'test_*.py'
 
 - 离线跑；需要在线用例时用 `LION_TEST_TOKEN` / `LION_TEST_TOKEN_FILE`，令牌不得入库。
 - 预期：全绿；无 `dist/` 时产物用例整体 skip 属正常，但发布前必须带 `dist/` 再跑一次。
-- 产物人工复核：包内无 `PaddleOCR/`、`PIL/`、`__pycache__`、本机绝对路径、令牌、旧署名；`.files.txt` 与包内容一致；体积在预算内；`doc/*/readme.html` 含徽章。
+- 界面改动必须过无障碍静态检查：`tests/test_accessibility.py` 随全量测试运行（禁止 `wx.SpinCtrlDouble` /
+  `wx.DirPickerCtrl` / `SetName()` 当标签；命名分组、标准对话框按钮、页签与初始焦点等规则见第 2 节）。
+- 产物人工复核：包内无 `PaddleOCR/`、`PIL/`、`rapidocr-nvda/`、`__pycache__`、本机绝对路径、令牌、旧署名；`.files.txt` 与包内容一致；体积在预算内；`doc/*/readme.html` 含徽章。
 
 ### 10. 提交、tag 与产物
 
@@ -175,7 +200,10 @@ Get-FileHash -Algorithm SHA256 dist\*.nvda-addon, dist\LION-modified-<version>-s
 ### 13. 发布后验证
 
 - 在真实 NVDA 安装两个包（至少完整版 + lite），重启 NVDA。
-- 冒烟清单：设置面板出现、`NVDA+Alt+N` 启停、区域编辑/保存、合并区域截图、配置档案切换后设置不变、逐区域阈值生效、中文界面文案、帮助页徽章显示。
+- 冒烟清单：设置面板出现、`NVDA+Alt+N` 启停、识别方式切换（外部 PaddleOCR / 内置 RapidOCR）、
+  内置 RapidOCR 只读状态显示、高级参数对话框 4 个页签与 Esc/Enter/初始焦点、区域编辑/保存、合并区域截图、
+  配置档案切换后设置不变、逐区域阈值生效、中文界面文案、帮助页徽章显示。
+- 内置模式另需在安装 rapidocr-nvda 后验证：状态行显示模型、906/907 提示、不自动回退到外部服务。
 - 从 Add-on Store 路径更新插件时确认不残留旧模块；记录验证结果与问题。
 
 ### 14. 回滚与热修
@@ -211,6 +239,8 @@ python -m unittest discover -s tests -p 'test_*.py'
 
 # 单模块测试（调试用）
 python -m unittest discover -s tests -p 'test_plugin_integration.py'
+python -m unittest discover -s tests -p 'test_accessibility.py'   # 界面无障碍静态检查
+python -m unittest discover -s tests -p 'test_builtin_params.py'  # 内置 RapidOCR 参数 schema
 
 # 版本一致性
 git grep -n '<旧版本号>'
@@ -226,6 +256,8 @@ Get-FileHash -Algorithm SHA256 dist\LION-modified-<version>.nvda-addon, dist\LIO
 |---|---|
 | 行为/代码（完整版） | 改 `src/globalPlugins/lion/`；补 `tests/test_plugin_integration.py` 等；同步 lite 与文档 |
 | lite 行为 | 改 `variants/lite/src/globalPlugins/lionlite/`；补 `tests/test_lite_variant.py`；与完整版行为对齐 |
+| 识别方式 / 内置 RapidOCR | 改 `ocrClient.py`（`buildClient`/`RapidOcrClient`/`rapidOcrInfo`/906/907）、`builtinParams.py`、`advancedDialog.py`、`lionGui.py`；同步两个 confspec/SPEC 与 lite staging；补 `test_builtin_params.py`/`test_ocr_client.py`/`test_plugin_integration.py`；更新手册与开发文档；**不修改 rapidocr-nvda 本身** |
+| 界面 / 无障碍 | 改 `lionGui.py`/`advancedDialog.py`：命名分组、前置标签、页签、标准 OK/Cancel、Esc/Enter/初始焦点；补 `tests/test_accessibility.py`；同步 `.po`/`.mo`；重打两个包 |
 | 配置键 | 改 confspec + 两个 `installTasks.py` SPEC + GUI + `onSave` + 文档/测试计数 |
 | 界面字符串 | 改 `lionGui.py`；同步 `.po`/`Project-Id-Version`/重编 `.mo`；重打两个包 |
 | 去重/阈值 | 改 `dedup.py`/`regions.py`/GUI；补 dedup/regions/integration 用例；更新开发文档 |
@@ -241,6 +273,9 @@ Get-FileHash -Algorithm SHA256 dist\LION-modified-<version>.nvda-addon, dist\LIO
 - 兼容：最低 2026.1；2026.3 提供 base-only 配置节 API，2026.1/2 保留旧行为。
 - base-only 规则：安装 `registerSection(..., isBaseOnly=True)` + 运行时 `ensureBaseOnlySection()` 兜底；**不调用 `unregisterSection`**（升级首启会误删 YAML）；旧 profile 值忽略并 log。
 - 配置格式变更必须迁移旧数据、补迁移测试，并保持默认行为不变。
+- 识别方式：`backend` 只在 `service`（默认）与 `builtin` 间取值，未知值一律回退 `service`，保证旧配置行为不变；
+  `builtinAdvanced` 默认 `'{}'`，只存非缺省项。内置模式在 NVDA 2026.1/2 不可用（rapidocr-nvda 要求 2026.3），
+  界面应如实提示并允许切回外部服务；两种模式之间**不自动回退**。
 
 ## 7. 文档、本地化与 dsh 徽章
 
@@ -283,6 +318,10 @@ Get-FileHash -Algorithm SHA256 dist\LION-modified-<version>.nvda-addon, dist\LIO
 | tag 与提交不一致 / 哈希变化 | amend 后重打 tag，重新生成 source zip 与 `SHA256SUMS.txt` |
 | Release 附件哈希不符 | 重新上传并从 Release 下载复核，不沿用旧哈希 |
 | 配置档案里旧值不生效 | base-only 生效后只读基础配置；重新保存设置；2026.1/2 仍随档案 |
+| 内置模式提示 906 | rapidocr-nvda 未安装/未在 NVDA 中启用/在其设置中被禁用；安装并启用后重启 NVDA，或切回「外部 PaddleOCR」 |
+| 内置模式提示 907 | rapidocr-nvda 没有可用的检测/识别模型；在 设置 → RapidOCR 中导入或选择模型后重试 |
+| 内置高级参数不生效 | 先确认不是 `-1`/「跟随官方」（这些值不写入）；若 RapidOCR 自己锁定了同一参数，以其为准；模型与语言只能在 设置 → RapidOCR 修改 |
+| 改高级参数后首次识别很慢 | RapidOCR 可能重建引擎并加载模型（其缓存最多 2 个实例）；稍等重试或调大请求超时（默认 15 秒） |
 | 并行编辑冲突/覆盖 | 回到写入方复核；按 write scope 重新应用，最终由 Lead 复核 diff |
 
 ## 11. 完成标准（DoD）
@@ -290,7 +329,8 @@ Get-FileHash -Algorithm SHA256 dist\LION-modified-<version>.nvda-addon, dist\LIO
 - 行为符合需求，边界/异常路径有测试；全量测试通过（打包后、离线、无 FAIL）。
 - 两个包均可构建，包内条目/体积/翻译/文档结构通过检查。
 - 版本、changelog、release-notes、中英手册、开发文档、测试常量一致。
-- 文档导航正确、链接有效、徽章规范、无旧声明/本机路径/令牌。
+- 四份手册的「识别方式 / 内置 RapidOCR / 高级参数 / 界面与无障碍」章节齐全且与实现一致；
+  界面无障碍静态检查（`tests/test_accessibility.py`）通过；文档导航正确、链接有效、徽章规范、无旧声明/本机路径/令牌。
 - 内部归档指针（如涉及）已更新；发布物可复核。
 - 提交与 tag 一致；`git status` 干净；未越权 push/Release。
 - 最终答复说明：改了什么、如何验证、遗留风险、下一步（发布/归档是否需要批准）。

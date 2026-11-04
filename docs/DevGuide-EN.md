@@ -4,9 +4,10 @@
 > run the tests, change the code, rebuild the package, and know what may and may not be touched.
 >
 > - Repository root: this repository
-> - Artifact: `dist\LION-modified-3.3.8.nvda-addon` (SHA256 in the sibling `.files.txt` or `tests\artifacts\build-report.json`)
+> - Artifact: `dist\LION-modified-3.3.9.nvda-addon` (SHA256 in the sibling `.files.txt` or `tests\artifacts\build-report.json`)
 > - Upstream references: [LION](https://github.com/anmi2004/LION), [NVDA 2026.3 sources](https://github.com/nvaccess/nvda/tree/release-2026.3)
-> - Every number below was measured on this machine (2026-10-16); nothing is estimated.
+> - Every number below was measured on this machine (2026-10-16); nothing is estimated. 3.3.9 adds the OCR-method
+>   switch and the built-in RapidOCR parameter set.
 > - Document order: **original first, fork below** — same convention as the readme and `manifest.ini`.
 
 ---
@@ -38,9 +39,9 @@ way to hear several areas at once.
 
 ## 1. Summary
 
-| | Original LION 3.3.0 | LION modified 3.3.6 |
+| | Original LION 3.3.0 | LION modified 3.3.9 |
 |---|---|---|
-| OCR backend | bundled `PaddleOCR-json.exe` over a pipe | external PaddleOCR HTTP service, `POST /ocr` |
+| OCR method | bundled `PaddleOCR-json.exe` over a pipe | **one of two: external PaddleOCR HTTP service (default) / built-in RapidOCR (rapidocr-nvda inside NVDA)** |
 | Capture areas | one | **a list of areas: add/edit/remove/reorder, each with a check box** |
 | Speech | always interrupting | optional **queued speech** (`speech.Spri.NEXT`), no interruptions |
 | Target per area | one global target | **each area picks its own** (navigator object / whole screen / current window / current control) |
@@ -49,7 +50,7 @@ way to hear several areas at once.
 | Add-on ID | `LION` | `LION-modified` (coexists with the original) |
 | Config section | `lion` | `LION-modified` |
 | Add-on size | 310.4 MB | **59.4 KB** |
-| Third-party payload | bundled PIL 13.9 MB + engine 296.4 MB | none (stdlib + NVDA's own PIL) |
+| Third-party payload | bundled PIL 13.9 MB + engine 296.4 MB | none (stdlib + NVDA's own PIL); the built-in mode's optional dependency rapidocr-nvda is a separate add-on and is not bundled |
 
 ### Key decisions and why
 
@@ -109,6 +110,36 @@ way to hear several areas at once.
     `classicThreshold` (0–1, `null` = inherit the global default). `commit`/`incremental`/`off` never read it;
     they use fixed constants and their own `dedupHoldMs`.
 
+11. **Why an optional built-in RapidOCR instead of shipping another engine.** The requirement is "works offline",
+    but LION should not bundle an engine and models again (rapidocr-nvda's package is about 65 MB). On NVDA 2026.3+,
+    rapidocr-nvda exposes a stable service API v1 inside the same process
+    (`builtins._rapidOcrService` / `sys.modules["rapid_ocr_service"]`), so LION calls it directly and its package
+    size barely changes. External stays the default: 3.3.8 behaviour, configuration and error semantics are
+    unchanged, and an old config without `backend` falls back to `service` via `normalizeBackend()`. The two modes
+    **never fall back automatically**: a built-in failure returns 906/907 instead of silently switching paths.
+
+12. **Why the built-in advanced parameters are JSON that stores only non-defaults.** rapidocr-nvda exposes 19
+    caller parameters; a default of `{}` means "follow everything", keeps the config small and stays
+    backward-compatible. `-1` (numbers) and an empty string (switches/enums) mean **not sent**, matching
+    rapidocr-nvda's own advanced-parameter semantics; `builtinParams.loadAdvanced()` drops unknown keys,
+    out-of-range values and basic items, so a corrupt config degrades to "follow everything". The basic items
+    (minimum recognition score, detection longest side) map to `textScore` / `detLimitSideLen`, and the request
+    timeout maps to `recognize(..., timeout=)`. Parameters locked by RapidOCR's own advanced settings win (its
+    documented behaviour); the model and language are constructor parameters in RapidOCR's official usage, so LION
+    does not choose them per call and only shows them read-only.
+
+13. **Why the UI uses named groups and preceding labels.** NVDA uses the `wx.StaticText` immediately before a
+    control as its accessible name; `wx.SpinCtrlDouble` / `wx.DirPickerCtrl` are composite windows whose focused
+    inner HWND has no label, so they read as "edit box". The settings panel and advanced-parameter tabs therefore
+    use `wx.StaticBoxSizer` named groups, and dialogs use standard OK/Cancel
+    (`CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId`) plus an initial focus.
+    `tests/test_accessibility.py` locks these rules down with static checks.
+
+14. **Why lite shares the OCR-method and advanced-parameter code.** `ocrClient.py`, `builtinParams.py` and
+    `advancedDialog.py` have the full edition as their single source and are copied into the lite staging at build
+    time, so the two editions cannot drift apart. lite's confspec also gains `backend` / `builtinAdvanced`
+    (19 entries), while its UI stays single-area.
+
 ## 2. Layout
 
 ```
@@ -119,9 +150,11 @@ LION-modified/
 │   ├── installTasks.py                   # registers the config section as base-only (NVDA 2026.3+)
 │   ├── globalPlugins/lion/
 │   │   ├── __init__.py                   # GlobalPlugin: confspec, migration, multi-area loop, queued speech
-│   │   ├── regions.py                    # NEW: area model — parse/normalise/crop geometry/migration/area threshold
-│   │   ├── ocrClient.py                  # NEW: external PaddleOCR HTTP client
-│   │   └── lionGui.py                    # NEW settings panel + area editor dialog
+│   │   ├── regions.py                    # area model — parse/normalise/crop geometry/migration/area threshold
+│   │   ├── ocrClient.py                  # OCR clients: HttpOcrClient / RapidOcrClient / buildClient
+│   │   ├── builtinParams.py              # NEW: built-in RapidOCR advanced-parameter schema and JSON cleaning (no wx)
+│   │   ├── advancedDialog.py             # NEW: the Advanced... dialog — four tabs, 19 parameters
+│   │   └── lionGui.py                    # settings panel + area editor dialog
 │   ├── doc/{zh_CN,en}/readme.md          # original text first, fork section below
 │   ├── doc/{zh_CN,en}/readme.html        # generated by scripts/make_readme_html.py
 │   ├── doc/dsh-badge.png                 # official PNG copy for the manual badge (rendered at 121×20)
@@ -133,20 +166,27 @@ LION-modified/
 ├── tests/
 │   ├── nvda_stubs.py                     # NVDA environment stubs + configobj resolution
 │   ├── vendor/configobj/                 # pure-Python configobj copy (manifest/spec validation)
-│   ├── test_ocr_client.py                # 66 cases: HTTP client (incl. live service)
-│   ├── test_regions.py                   # 54 cases: area model, pure logic (offline)
-│   ├── test_dedup.py                     # 103 cases: four dedup strategies (pure logic, virtual time)
-│   ├── test_plugin_integration.py        # 84 cases: multi-area loop, queued speech, merged capture, migration, profile/threshold, live end-to-end
-│   ├── test_lite_variant.py              # 41 cases: lite edition source/artifact/translations/plugin lifecycle
-│   ├── test_manifest_and_config.py       # 49 cases: declaration, confspec, badge, installTasks and the AGENTS.md workflow
-│   ├── test_package.py                   # 18 cases: structural validation of the .nvda-addon
-│   ├── test_readme_html.py               # 6 cases: readme.html generator image/link support
+│   ├── test_ocr_client.py                # HTTP client + built-in RapidOcrClient / buildClient (incl. live service)
+│   ├── test_builtin_params.py            # NEW: 19-parameter schema, -1/empty default semantics, JSON cleaning
+│   ├── test_accessibility.py             # NEW: UI accessibility static checks (named groups, labels, standard buttons)
+│   ├── test_regions.py                   # area model, pure logic (offline)
+│   ├── test_dedup.py                     # four dedup strategies (pure logic, virtual time)
+│   ├── test_plugin_integration.py        # multi-area loop, queued speech, merged capture, migration, OCR method, live end-to-end
+│   ├── test_lite_variant.py              # lite edition source/artifact/translations/plugin lifecycle/shared modules
+│   ├── test_manifest_and_config.py       # declaration, confspec, badge, installTasks and the AGENTS.md workflow
+│   ├── test_package.py                   # structural validation of the .nvda-addon
+│   ├── test_readme_html.py               # readme.html generator image/link support
 │   ├── probe_service.py                  # liveness + one real OCR call
 │   ├── bench_http.py                     # end-to-end benchmark (area × format)
 │   └── artifacts/                        # measured output
 ├── docs/                                 # this file, the maintenance workflow and the Chinese original
-└── dist/                                 # LION-modified-3.3.8.nvda-addon + file listing
+├── rapidocr-nvda/                        # optional third-party add-on source (not part of this repo, not bundled)
+└── dist/                                 # LION-modified-3.3.9.nvda-addon + file listing
 ```
+
+> Per-file case counts grow with every release and are no longer hard-coded here; the baseline is 421 cases, and
+> 3.3.9 adds `test_builtin_params.py` and `test_accessibility.py` and extends the client/integration/lite/
+> manifest/package cases. Use the `Ran N tests` line from the test run as the source of truth.
 
 ## 3. Environment and reproduction
 
@@ -156,8 +196,9 @@ LION-modified/
 |---|---|
 | Python for tests/benchmarks | `python` (3.12; `PIL` is optional for the real-capture cases) |
 | Target NVDA | `%ProgramFiles%\NVDA` (**2026.3**, Python **3.13**; the add-on requires at least 2026.1) |
-| OCR service | `http://127.0.0.1:23353`, deployed under `<service-deploy-dir>` |
-| Service token | `<service-deploy-dir>\config\api_token.txt` |
+| OCR service (external mode) | `http://127.0.0.1:23353`, deployed under `<service-deploy-dir>` |
+| Service token (external mode) | `<service-deploy-dir>\config\api_token.txt` |
+| rapidocr-nvda (built-in mode, optional) | separate add-on (currently 0.5.0, service API v1); not part of this repo, called only through its public service API |
 
 ### Run everything
 
@@ -205,13 +246,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\build_addon.ps1 -Variant l
 in `dist/`; the public repository does not commit `dist/` and release packages are distributed through GitHub
 Releases. `test_package.DistHygieneTests` only checks that no build temporaries are left in `dist/`.
 The script writes `dist/`, `tests/artifacts/` and (via `make_readme_html.py`) `src/doc/*/readme.html`; a lite
-build also creates the `build/lite/` staging directory. It **never installs the add-on and never touches NVDA's
-configuration**.
+build also creates the `build/lite/` staging directory and copies `ocrClient.py`, `builtinParams.py` and
+`advancedDialog.py` from the full edition there (single source). It **never installs the add-on and never touches
+NVDA's configuration**.
 
 **Package first, then run the full suite**: the package-level cases (`test_package`, the lite artifact checks)
 only run when a bundle is present in `dist/`; they verify the version, the entry list, the size budget and that
-"the artifact matches `src/`". Running the tests without packaging silently skips these 22 cases (18 in
-`test_package` plus 4 lite-bundle cases).
+"the artifact matches `src/`". Running the tests without packaging silently skips these package cases.
 
 ## 4. External service API contract
 
@@ -339,6 +380,29 @@ content (`<table`/`<html`/`<img`/`![…]`) are skipped, and `score` is set to `1
 When `code != 100` the loop calls `reportFailure(label, regionId=...)`: **each area announces only its first
 consecutive failure** (gated by `notifyOnError`) and logs the rest; one success resets that area's flag.
 
+### Built-in RapidOCR service contract (3.3.9)
+
+LION neither modifies nor bundles rapidocr-nvda; it only calls the **service API v1** that rapidocr-nvda exposes
+inside the NVDA process:
+
+- Service lookup: prefer `builtins._rapidOcrService` (a callable factory), then
+  `sys.modules["rapid_ocr_service"].getService()`; if neither exists the add-on counts as not installed and
+  `getRapidOcrService()` returns `None`. Every exception is swallowed so the external path is never affected.
+- Public surface: `service.apiVersion` (v1), `service.getStatus()`,
+  `service.recognize(image, params=..., timeout=...)`.
+- `getStatus()` supplies `enabled` / `ready` / `models[]` (`task=det/rec`, `usable`) / `engine.models` selection;
+  `rapidOcrInfo()` normalises it to `installed/apiVersion/enabled/ready/models/selection/available` — read-only and
+  never raises.
+- `recognize()` takes a PIL image directly from LION (no encoding, no network) plus optional `params`, and returns
+  `lines[{text,score,...}]`.
+- Error mapping: `TIMEOUT` → 903; `NOT_READY` → **906** (built-in OCR unavailable);
+  `NO_MODEL`/`MODEL_INVALID`/`VERIFY_FAILED` → **907** (built-in model unavailable); anything else → 904.
+  A missing service object maps directly to 906.
+- The call surface matches `HttpOcrClient` (`runImage` / `runBytes` / `lastError` / `lastErrorBrief`), so the loop
+  needs no branch. There is **no automatic fallback**: 906/907 leave the choice of switching back to the user.
+- rapidocr-nvda itself (currently 0.5.0, service API v1) is untouched. Models and language are managed in its own
+  settings; LION never selects a model per call.
+
 ## 5. Code tour
 
 ### `dedup.py` (new in 3.3.3: four deduplication strategies, zero NVDA dependencies)
@@ -414,10 +478,34 @@ Geometry, unchanged from the original: `left = base.left + int(base.width * crop
 remains after cropping, the result is clamped by `resX - left` / `resY - top`, and the minimum side is 10 px.
 A further guarantee: `cropLeft + cropRight ≤ 100` and `cropUp + cropDown ≤ 100` (excess trims right/bottom).
 
+### `ocrClient.py` (HTTP client + built-in client)
+
+```
+BACKENDS = ("service", "builtin"); DEFAULT_BACKEND = "service"
+CODE_LOCAL_UNAVAILABLE = 906 / CODE_LOCAL_MODEL = 907
+normalizeBaseUrl / splitServiceUrl / composeUrl / parseModelList / parseOpenApiModels   # existing since 3.3.5–3.3.6
+normalizeBackend(raw) -> "service" | "builtin"        # unknown values fall back to service
+getRapidOcrService() -> service | None                # builtins._rapidOcrService / sys.modules["rapid_ocr_service"]
+rapidOcrInfo() -> {installed, apiVersion, enabled, ready, models, selection, available}
+class HttpOcrClient: encodeImage / runImage / runBytes / parseResult / listModels / verifyToken / testConnection
+class RapidOcrClient: params() / runImage / runBytes / lastError / isAvailable     # 3.3.9
+buildClient(cfg) -> HttpOcrClient | RapidOcrClient    # 3.3.9
+```
+
+- `runImage(image)` is the common call surface: the HTTP client encodes and POSTs internally, while the built-in
+  client hands the PIL image straight to `service.recognize(image, params=..., timeout=...)`.
+- The built-in client never encodes and never touches the network; `params()` merges `builtinAdvanced` with the
+  basic items (`textScore`/`detLimitSideLen` are written only when > 0).
+- Built-in error mapping: `TIMEOUT` → 903; `NOT_READY` → 906; `NO_MODEL`/`MODEL_INVALID`/`VERIFY_FAILED` → 907;
+  anything else → 904; a missing service object → 906.
+- `buildClient()` is the only selection point: an invalid or missing `backend` falls back to `service`, so old
+  configurations keep their behaviour.
+
 ### `__init__.py`
 
 - Top: `ctypes` sets DPI awareness (physical pixels) and resolves `resX/resY`; on failure it degrades to `0, 0`.
-- `confspec` (15 entries) + `config.conf.spec[CONFIG_SECTION]`; the old `target` and four crop keys are gone.
+- `confspec` (17 entries) + `config.conf.spec[CONFIG_SECTION]`; the old `target` and four crop keys are gone.
+  3.3.9 adds `backend` (`option('service', 'builtin')`, default `service`) and `builtinAdvanced` (JSON, default `'{}'`).
 - `ensureBaseOnlySection()`: on NVDA 2026.3+ and when the section is not yet in `BASE_ONLY_SECTIONS`, calls
   `config.configSections.registerSection(..., isBaseOnly=True)` as a runtime fallback (effective on the next
   restart); on 2026.1/2026.2 or when registration fails it only logs. A normal install does the same registration
@@ -428,9 +516,11 @@ A further guarantee: `cropLeft + cropRight ≤ 100` and `cropUp + cropDown ≤ 1
   exists in one place only, `dedup.py`.
 - `ensureRegionsMigrated()`: migrates **only when the config has no `regions` key**, so a user who deleted every
   area in the dialog (written as `[]`) does not get an area resurrected.
-- `makeOcrClient()`: settings → client.
-- `ocrClient()`: caches the client by a signature of the client-related settings and rebuilds it when they
-  change; the polling loop no longer creates one per area per frame.
+- `makeOcrClient()`: hands the config to `ocrClient.buildClient()`, which returns `HttpOcrClient` or
+  `RapidOcrClient` according to `backend`.
+- `ocrClient()`: caches the client by a signature of the client-related settings (the signature includes `backend`
+  and `builtinAdvanced`) and rebuilds it when they change; the polling loop no longer creates one per area per
+  frame. The loop calls `runImage(image)` for both clients.
 - `registerSettingsPanel()` / `unregisterSettingsPanel()`: **idempotent** registration and removal of the settings
   panel. `__init__` may run more than once on an add-on update or a module reload; the duplicate check stops two
   panels with the same name from appearing in Settings.
@@ -453,31 +543,73 @@ A further guarantee: `cropLeft + cropRight ≤ 100` and `cropUp + cropDown ≤ 1
 - `terminate()`: removes the panel idempotently, sets `active=False`, wakes the wait event, drops the cached
   client and calls `speech.cancelSpeech()`.
 
+### `builtinParams.py` (new in 3.3.9, no wx/NVDA-UI dependency)
+
+```
+BASIC_KEYS = frozenset(("textScore", "detLimitSideLen"))     # kept in the settings panel
+OFFICIAL_NAMES = {key: "Global.max_side_len", ...}          # 19 keys -> RapidOCR official parameter names
+PARAM_GROUPS = (("Image and global", items), ("Text detection", items),
+                ("Orientation and recognition", items), ("Engine and threads", items))
+PARAM_SPECS / PARAM_KEYS                                    # flat key -> (kind, options)
+loadAdvanced(raw) -> dict                                   # clean JSON: unknown keys/basic items/-1/empty/out-of-range dropped
+dumpAdvanced(values) -> str                                 # normalise + serialise (non-default values only)
+summary(values) -> "All follow RapidOCR" / "N customised"
+officialName(key) -> official parameter name
+```
+
+- kind: `int` / `float` (options are `(min, max)`), `tristate` (True/False/not sent), `enum` (allowed values).
+- A numeric `-1` and an empty string (switches/enums) mean **not sent**; `loadAdvanced()` returns `{}` for any bad
+  input and never raises.
+- It only describes rapidocr-nvda's **public caller parameters** and has no wx dependency, so it is easy to unit
+  test and to share with lite.
+
+### `advancedDialog.py` (new in 3.3.9)
+
+- `BuiltinAdvancedDialog`: titled "Built-in RapidOCR advanced settings"; the header explains the `-1`/"Follow
+  official" semantics and where the basic items live.
+- **4 tabs** = the `PARAM_GROUPS` titles (Image and global / Text detection / Orientation and recognition /
+  Engine and threads), each a named group plus its parameters; labels are `<label> (<official name>)` and the
+  official name is not translated.
+- Controls: integers use `wx.SpinCtrl`, decimals a right-aligned `wx.TextCtrl` (a `-1` is allowed), switches/enums
+  use `wx.Choice` with "Follow official" as the first item; **no `wx.SpinCtrlDouble`** (its composite window breaks
+  label association).
+- Standard OK/Cancel (`CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId`), Esc cancels and Enter
+  confirms, initial focus on the first item; a "Restore all official defaults" button at the bottom.
+- The settings panel stores the result in `builtinAdvanced` (via `builtinParams.dumpAdvanced`) and it takes effect
+  after the settings are confirmed.
+
 ### `lionGui.py`
 
-- `LIONSettingsPanel`: external service settings + **area list** + queued speech + merge region capture +
-  recognition settings.
+- `LIONSettingsPanel`: named groups (`wx.StaticBoxSizer`) in order: OCR method / External PaddleOCR service /
+  Built-in RapidOCR / Recognition parameters / OCR regions / Speech (lite has no Speech group); inputs use
+  `addLabeledControl` / `associateElements` so they always have a preceding label.
+- OCR method (`wx.Choice`): External PaddleOCR / Built-in RapidOCR; the matching group is shown on switch. The
+  built-in group shows `ocrClient.rapidOcrInfo()` read-only (models and readiness) and an **Advanced...** button that
+  opens `BuiltinAdvancedDialog`.
 - The area list uses `nvdaControls.AutoWidthColumnCheckListCtrl` (shipped by NVDA, accessible, Space toggles the
   check box, notifies through `wx.EVT_CHECKLISTBOX`, `CheckedItems` / `CheckItem` read and write state).
 - Buttons: Enable all / Disable all / Add… / Edit… / Remove / Move up / Move down; `EVT_LIST_ITEM_ACTIVATED`
   also opens the editor.
-- `RegionEditDialog`: name, target (Choice), four crop spin controls, dedup strategy and stable threshold, plus
-  the **classic similarity threshold** ("Use global similarity threshold" check box + a 0–100 spin control;
-  editable only for `classic`, greyed out but remembered for the other strategies). `onOk()` validates
-  "top+bottom ≤ 100, left+right ≤ 100" and **keeps the dialog open** with a message box when invalid.
+- `RegionEditDialog`: named groups (Basic / Crop area / De-duplication): name, target (Choice), four crop spin
+  controls, dedup strategy and stable threshold, plus the **classic similarity threshold** ("Use global similarity
+  threshold" check box + a 0–100 spin control; editable only for `classic`, greyed out but remembered for the other
+  strategies). `onOk()` validates "top+bottom ≤ 100, left+right ≤ 100" and **keeps the dialog open** with a message
+  box when invalid; standard OK/Cancel, Esc cancels, Enter confirms, initial focus in the name field.
 - `getRegions()` syncs the check boxes into the model before saving; `onSave()` writes the `regions` JSON
-  (including each area's `classicThreshold`), `mergeCapture` and `queueSpeech`; the panel's global control is
-  labelled "Default text similarity threshold (%)".
+  (including each area's `classicThreshold`), `mergeCapture`, `queueSpeech`, `backend` and `builtinAdvanced`; the
+  panel's global control is labelled "Default text similarity threshold (%)".
 - "Test / get models" (`onTestAndDiscover`): the health probe, the model list, the token check and the recognition
   test all run on a **background thread** (2.5 s per step at most, about 10 s worst case) and report back to the UI
   thread through `wx.CallAfter`; the main thread is no longer frozen by network requests.
 
 ## 6. Settings and measurements
 
-### Settings (15 entries)
+### Settings (17 entries)
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
+| `backend` | string | `"service"` | **OCR method**: `service` = external PaddleOCR HTTP service (default) / `builtin` = built-in RapidOCR inside NVDA; unknown values fall back to `service` |
+| `builtinAdvanced` | string | `'{}'` | built-in RapidOCR advanced-parameter JSON: **only non -1 / non "Follow official" entries** (below) |
 | `serviceUrl` | string | `http://127.0.0.1:23353` | **service base address** (may include a reverse-proxy path, no endpoint) |
 | `model` | string | `/ocr` | **model / OCR endpoint**: endpoint path or full URL, combined with `serviceUrl` |
 | `serviceToken` | string | `""` | empty means no authorization header |
@@ -493,6 +625,18 @@ A further guarantee: `cropLeft + cropRight ≤ 100` and `cropUp + cropDown ≤ 1
 | `threshold` | float | `0.5` | **global default** classic similarity threshold (0–1): spoken when similarity is below it, so a lower value is stricter; areas may override with `classicThreshold`; `classic` only |
 | `interval` | float | `1.0` | seconds, 0.0–10.0 |
 | `regexFilters` | string | `""` | regex filtering, applied to every area |
+
+**Built-in RapidOCR parameters (`builtinAdvanced`, 3.3.9)**: 19 rapidocr-nvda public caller parameters arranged in
+four tabs (Image and global / Text detection / Orientation and recognition / Engine and threads); the schema lives
+in `builtinParams.PARAM_GROUPS`. The config **stores only non-default values**: numeric `-1` and
+"Follow official" switches/enums are not written (so the default `{}` means "follow everything"). With
+`backend=builtin`, the basic items `scoreThresh`/`detLimitSideLen` map to `textScore`/`detLimitSideLen` and
+`requestTimeout` becomes `recognize(..., timeout=)`. If rapidocr-nvda's own advanced parameters lock the same item,
+its value wins.
+
+**lite has 19 entries**: the full edition's `regions`/`mergeCapture`/`queueSpeech` are replaced by the single-area
+`target` plus four crop keys (`cropUp`/`cropDown`/`cropLeft`/`cropRight`); every other key (including
+`backend`/`builtinAdvanced`) is identical.
 
 **Merge region capture (`mergeCapture`, off by default)**: by default each enabled area is captured separately
 (N areas = N captures). When it is on and more than one area is checked, the **union** of all areas is captured
@@ -545,18 +689,30 @@ default one-second interval, a "subtitle strip" plus a "chat" area costs about 1
 
 ## 7. Test system
 
-| File | Cases | Coverage |
-|---|---|---|
-| `test_ocr_client.py` | 66 | URL normalisation/composition/migration split, payload, response parsing (incl. PaddleOCR-VL layout blocks), three-tier model discovery, token verification, all stub-server error paths, `testConnection`, 4 live-service cases |
-| `test_regions.py` | 54 | JSON round trip and tolerance, normalisation and bounds, four-way crop geometry, **area union (merged capture)**, **per-area classic threshold (normalise/inherit/resolve)**, base-resolution fallbacks, legacy migration, state pruning, list row text, **dedup field normalisation** |
-| `test_dedup.py` | 103 | **the four dedup strategies** plus 3.3.5 regressions: typewriter whole-line, stability window, clear-then-repeat, line-by-line append, whole-line replacement, truncated tail, 10 s forced release, punctuation boundaries, English words not split, state lifecycle (virtual time), incremental-jitter regressions, fuzzy anchor, punctuation-only filter, digit changes, **≥200-character repeated-text autojunk regression** |
-| `test_lite_variant.py` | 41 | lite edition: manifest identity, localised-manifest parsing, isolated config section, 17 settings, no client copy, staged client byte-identical to the full edition, model composition, concise wording, translation coverage, bundle checks, **empty-frame grace, autojunk, plugin lifecycle and idempotent registration, base-only registration, profile documentation, local badge PNG** |
-| `test_plugin_integration.py` | 84 | config-section independence; area migration and **service-address migration (3.3.6)**; only checked areas captured; per-area crop and target; **different strategies per area**; **per-area threshold override/inherit and "other modes ignore the threshold"**; per-area dedup and failure isolation; queue/non-queue priorities and order; state cleanup after edit/remove; regex filtering and whitespace collapsing; **merged region capture (incl. failure fallback)**; **idempotent settings-panel registration**; **base-only runtime registration and profile detection**; toggle script; loop exit; **1 live end-to-end case** |
-| `test_manifest_and_config.py` | 49 | manifest fields and apiVersion; **original description/log first, fork below**; confspec defaults, out-of-range, booleans, JSON-with-commas not split; **dsh badge policy (no legacy declarations, local PNG for manuals, plain-text attribution in manifests)**; **installTasks SPEC/self-containment/exception swallowing**; **AGENTS.md workflow document (sections/commands/links/badge)**; source hygiene (no engine/PIL/bytecode remnants, `regions.py` free of GUI imports, `dedup.py` free of NVDA imports, translatable strings, .po contents) |
-| `test_package.py` | 18 | artifact naming, forbidden entries, required entries (incl. `regions.py`/`dedup.py`/`installTasks.py`/`doc/dsh-badge.png`), no original override, size budget, doc references, **readme original sections before the fork section**, **manifest original block first**, **readme.html badge rendering**, translation catalog, artifact matches `src/` file-for-file |
-| `test_readme_html.py` | 6 | readme.md → readme.html image and linked-image (badge) support, plain links and HTML escaping do not regress |
+| File | Coverage |
+|---|---|
+| `test_ocr_client.py` | URL normalisation/composition/migration split, payload, response parsing (incl. PaddleOCR-VL layout blocks), three-tier model discovery, token verification, all stub-server error paths, `testConnection`, live-service cases; **3.3.9 adds `RapidOcrClient` (parameter assembly, 906/907, timeout) and `buildClient` (backend selection / unknown-value fallback)** |
+| `test_builtin_params.py` | **new in 3.3.9**: metadata completeness for 4 groups × 19 parameters, `-1`/empty default semantics, cleaning of unknown keys/out-of-range/basic items, JSON round trip, `summary()`/`officialName()` |
+| `test_accessibility.py` | **new in 3.3.9**: UI accessibility static checks (see below) |
+| `test_regions.py` | JSON round trip and tolerance, normalisation and bounds, four-way crop geometry, **area union (merged capture)**, **per-area classic threshold (normalise/inherit/resolve)**, base-resolution fallbacks, legacy migration, state pruning, list row text, **dedup field normalisation** |
+| `test_dedup.py` | **the four dedup strategies** plus 3.3.5 regressions: typewriter whole-line, stability window, clear-then-repeat, line-by-line append, whole-line replacement, truncated tail, 10 s forced release, punctuation boundaries, English words not split, state lifecycle (virtual time), incremental-jitter regressions, fuzzy anchor, punctuation-only filter, digit changes, **≥200-character repeated-text autojunk regression** |
+| `test_lite_variant.py` | lite edition: manifest identity, localised-manifest parsing, isolated config section, **19 settings (incl. `backend`/`builtinAdvanced`)**, no shared-module copy in the source tree, the three staged modules byte-identical to the full edition, model composition, concise wording, translation coverage, bundle checks, **built-in client selection, empty-frame grace, autojunk, plugin lifecycle and idempotent registration, base-only registration, profile documentation, local badge PNG** |
+| `test_plugin_integration.py` | config-section independence; area migration and **service-address migration (3.3.6)**; only checked areas captured; per-area crop and target; **different strategies per area**; **per-area threshold override/inherit and "other modes ignore the threshold"**; per-area dedup and failure isolation; queue/non-queue priorities and order; state cleanup after edit/remove; regex filtering and whitespace collapsing; **merged region capture (incl. failure fallback)**; **idempotent settings-panel registration**; **base-only runtime registration and profile detection**; toggle script; loop exit; **3.3.9 built-in backend (906/907 per area and no HTTP fallback; client signature rebuilt on backend/builtinAdvanced changes)**; **live end-to-end cases** |
+| `test_manifest_and_config.py` | manifest fields and apiVersion; **original description/log first, fork below**; confspec defaults, out-of-range, booleans, JSON-with-commas not split, **`backend`/`builtinAdvanced` defaults**; **dsh badge policy (no legacy declarations, local PNG for manuals, plain-text attribution in manifests)**; **installTasks SPEC/self-containment/exception swallowing**; **AGENTS.md workflow document (sections/commands/links/badge)**; source hygiene (no engine/PIL/bytecode remnants, `regions.py` free of GUI imports, `dedup.py` free of NVDA imports, translatable strings, .po contents) |
+| `test_package.py` | artifact naming, forbidden entries, required entries (incl. `regions.py`/`dedup.py`/`builtinParams.py`/`advancedDialog.py`/`installTasks.py`/`doc/dsh-badge.png`), no original override, size budget, doc references, **readme original sections before the fork section**, **manifest original block first**, **readme.html badge rendering**, translation catalog, artifact matches `src/` file-for-file |
+| `test_readme_html.py` | readme.md → readme.html image and linked-image (badge) support, plain links and HTML escaping do not regress |
 
-**421 cases total**, all runnable with a single `unittest discover` (the artifact cases are skipped when there is no `dist/`).
+**Per-file case counts grow with each release**: the baseline was 421 cases; 3.3.9 adds `test_builtin_params.py`
+and `test_accessibility.py` and extends the client/integration/lite/manifest/package cases. The `Ran N tests` line
+from the test run is the source of truth, so no hard-coded total lives here. Everything runs with a single
+`unittest discover` (artifact cases are skipped when there is no `dist/`, live cases when the service is offline).
+
+**Accessibility static checks (`test_accessibility.py`)**: no NVDA/wx runtime is needed; the test reads
+`lionGui.py` / `advancedDialog.py` and asserts: no `wx.SpinCtrlDouble`, `wx.DirPickerCtrl` or `.SetName(` used as a
+label; the settings panel and advanced-parameter tabs must use `wx.StaticBoxSizer` named groups; the advanced dialog
+must have a 4-page `wx.Notebook` + `CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId` + initial focus;
+list controls must be preceded by `StaticText`; labels must go through `addLabeledControl`/`associateElements`.
+It runs with the full suite; there is no separate command.
 
 **How the plugin is tested without NVDA**: `test_plugin_integration.py` replaces
 `gui`/`wx`/`api`/`ui`/`tones`/`speech`/`scriptHandler`/`globalPluginHandler`/`screenCurtain`/`locationHelper`/`PIL`
@@ -776,9 +932,11 @@ hand-typed path or full URL is stored verbatim.
 
 - `ocrClient.py`: `normalizeServiceBase` / `normalizeModel` / `composeUrl` / `splitServiceUrl` /
   `parseModelList` / `parseOpenApiModels` / `openapiUrl` / `_getJson`; `HttpOcrClient(..., model=)`, `listModels()`,
-  `verifyToken()`, the VL branch of `parseResult()`.
+  `verifyToken()`, the VL branch of `parseResult()`. 3.3.9 adds `normalizeBackend()` / `getRapidOcrService()` /
+  `rapidOcrInfo()` / `RapidOcrClient` / `buildClient()` and the 906/907 constants.
 - `__init__.py`: `model` added to `confspec` (14 entries in 3.3.6), `serviceUrl` default is now a base address,
-  `ensureServiceMigrated()`, `makeOcrClient()` passes `model`.
+  `ensureServiceMigrated()`, `makeOcrClient()` passes `model`; 3.3.9 adds `backend`/`builtinAdvanced` and routes
+  `makeOcrClient()` through `buildClient()`.
 - `lionGui.py`: editable `wx.ComboBox`, merged button `onTestAndDiscover`, `setModelChoices` / `modelTarget`.
 - **Unchanged**: `dedup.py` (byte-identical to the 3.3.5 bundle), `regions.py`, the locally deployed server.
 
@@ -817,21 +975,23 @@ Sources live in `variants/lite/src/` and are based on the single-area, near-orig
 | Add-on ID / summary | `LION-modified-lite` / "LION 修改版 lite" |
 | Internal package | `globalPlugins/lionlite` (must differ from `lion`, otherwise NVDA's namespace collides) |
 | Configuration section | `LION-modified-lite` (isolated from `LION-modified` and `lion`) |
-| Settings | 17 = the 16 keys of 3.3.1 + `model` (default `/ocr`); `serviceUrl` defaults to `http://127.0.0.1:23353` |
-| Client | the **same source file** as the full edition: `src/globalPlugins/lion/ocrClient.py`; no copy in lite |
-| Behaviour | one area (target + four-way crop), classic similarity de-duplication, no queue, no per-area strategies |
-| UI | 3.3.1 controls + model/endpoint combo box + "Test / get models" button, concise labels |
+| Settings | **19**: the 17 keys of 3.3.7 + `backend`/`builtinAdvanced` (3.3.9); `serviceUrl` defaults to `http://127.0.0.1:23353` |
+| Shared modules | the **same sources** as the full edition: `ocrClient.py`, `builtinParams.py`, `advancedDialog.py`; no copy in the lite source tree |
+| Behaviour | one area (target + four-way crop), classic similarity de-duplication, no queue, no per-area strategies; OCR method / advanced parameters match the full edition |
+| UI | five named groups (OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters / OCR areas) + model/endpoint combo box + "Test / get models" button |
 
-Build with `scripts/build_addon.ps1 -Variant lite`: it copies the full client into a temporary staging
-(`build/lite/globalPlugins/lionlite/ocrClient.py`) before packaging, producing
-`dist/LION-modified-lite-<version>.nvda-addon` and `tests/artifacts/build-report-lite.json`.
-`make_readme_html.py` gained a `--src` option and reads the version from the manifest.
+Build with `scripts/build_addon.ps1 -Variant lite`: it copies the full edition's `ocrClient.py`,
+`builtinParams.py` and `advancedDialog.py` into a temporary staging (`build/lite/globalPlugins/lionlite/`) before
+packaging, producing `dist/LION-modified-lite-<version>.nvda-addon` and
+`tests/artifacts/build-report-lite.json`. `make_readme_html.py` gained a `--src` option and reads the version from
+the manifest.
 
 ### 10.3 Tests
 
-- `tests/test_lite_variant.py` (new): manifest identity, isolated config section, 17 settings, no client copy in the
-  source tree, staged client byte-identical to the full edition, model composition, concise-wording assertions,
-  translation coverage, bundled client identical to the full edition;
+- `tests/test_lite_variant.py` (new): manifest identity, isolated config section, 19 settings, no shared-module copy
+  in the source tree, the three staged modules byte-identical to the full edition, model composition, built-in
+  client selection, concise-wording assertions, translation coverage, bundled modules identical to the full
+  edition;
 - `test_package.py`: the full bundle is looked up by exact filename (so the lite bundle is not mistaken for it);
   the dist-hygiene test only checks for build temporaries;
 - string assertions in `test_manifest_and_config.py` / `test_package.py` use the new short strings.
@@ -839,7 +999,7 @@ Build with `scripts/build_addon.ps1 -Variant lite`: it copies the full client in
 ### 10.4 Version scheme
 
 The major version follows upstream **3.3** (original LION 3.3.0); fork releases use **3.3.N** and this release is
-**3.3.8** for both add-ons. Public versions are 3.3.1–3.3.8; release packages are distributed through GitHub
+**3.3.9** for both add-ons. Public versions are 3.3.1–3.3.9; release packages are distributed through GitHub
 Releases.
 
 ## 11. 3.3.8: profile-global config, per-area threshold and robustness
@@ -891,7 +1051,67 @@ Since 3.3.8:
 - Documentation: all AI declarations were replaced with the official dsh badge; the docs now cover configuration
   profiles, per-area thresholds and troubleshooting.
 
-## 12. Coexistence with the original: mechanism and caveats
+## 12. 3.3.9: OCR method, built-in RapidOCR and accessibility
+
+### 12.1 OCR method (`backend`)
+
+- The settings panel gains a named **OCR method** group with a `wx.Choice`: **External PaddleOCR** (`service`,
+  default) or **Built-in RapidOCR** (`builtin`).
+- `confspec` gains `backend` (`option('service', 'builtin', default='service')`). A config without the key reads
+  the default `service`; unknown or hand-edited values fall back to `service` through
+  `ocrClient.normalizeBackend()`, so 3.3.8 behaviour is unchanged.
+- `__init__.py`'s `makeOcrClient()` now delegates to `ocrClient.buildClient(cfg)`; the `ocrClient()` cache signature
+  includes `backend` and `builtinAdvanced`, so switching the method or editing advanced parameters rebuilds it.
+- The loop calls `client.runImage(image)` uniformly: the external client encodes and POSTs, the built-in client
+  hands the PIL image straight to rapidocr-nvda.
+- The two modes **never fall back automatically**; a built-in failure returns 906/907, the panel reports it and the
+  user decides whether to switch back.
+
+### 12.2 Built-in RapidOCR (`RapidOcrClient`)
+
+- `getRapidOcrService()` probes `builtins._rapidOcrService`, then
+  `sys.modules["rapid_ocr_service"].getService()`; any failure returns `None` and never raises.
+- `rapidOcrInfo()` is the read-only status (`installed/apiVersion/enabled/ready/models/selection/available`) used by
+  the panel; it neither writes rapidocr-nvda's config nor triggers recognition.
+- `RapidOcrClient(timeout, score_thresh, det_limit_side_len, advanced)`: `params()` merges `builtinAdvanced` with the
+  basic items (`textScore`/`detLimitSideLen` are written only when > 0) and calls
+  `service.recognize(image, params=params or None, timeout=self.timeout)`; exceptions map to 906/907/903/904.
+- lite shares this implementation (copied from the full edition at build time).
+
+### 12.3 Advanced parameters (`builtinParams.py` + `advancedDialog.py`)
+
+- 19 public caller parameters in 4 groups/tabs: Image and global / Text detection / Orientation and recognition /
+  Engine and threads.
+- Numeric `-1` and "Follow official" switches/enums are not written; `loadAdvanced` cleans and `dumpAdvanced`
+  serialises; the default is `{}`.
+- If RapidOCR's own advanced parameters lock the same item, its value wins; model/language are constructor
+  parameters, so LION never selects them per call.
+- Advanced-parameter changes can make RapidOCR rebuild its engine (it caches at most 2 instances) and the first model
+  load can be slow; the 15-second default request timeout covers it.
+- Details in §5 (`builtinParams.py` / `advancedDialog.py`) and the settings table in §6.
+
+### 12.4 UI and accessibility rules
+
+- Settings panel named groups: OCR method / External PaddleOCR service / Built-in RapidOCR / Recognition parameters /
+  OCR regions / Speech (five for lite).
+- Region editor groups: Basic / Crop area / De-duplication; the advanced-parameter dialog has 4 tabs.
+- Every input has a preceding `wx.StaticText` label (`addLabeledControl`/`associateElements`); `SetName()` is not
+  used as a label.
+- Dialogs use `CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId`: Esc cancels, Enter confirms, initial
+  focus on the first item.
+- `wx.SpinCtrlDouble`/`wx.DirPickerCtrl` are banned; decimal parameters use `wx.TextCtrl` validated/clamped on save.
+- `tests/test_accessibility.py` static-checks these rules; the four manuals and this guide document them.
+
+### 12.5 rapidocr-nvda is untouched
+
+- rapidocr-nvda is a separate add-on (currently 0.5.0, service API v1): **not part of this repository, not bundled,
+  not modified by this release**.
+- LION only calls its public service API; it never writes its configuration or models. Models and language are
+  changed by the user in Settings → RapidOCR.
+- In RapidOCR's official usage the model and language are constructor parameters, not per-call parameters, so
+  per-call model selection is not supported here either (the panel only shows the current models read-only).
+
+## 13. Coexistence with the original: mechanism and caveats
 
 - **Unique add-on ID.** NVDA keys add-ons on the manifest `name` (`AddonBase.name` in
   [addonHandler](https://github.com/nvaccess/nvda/blob/release-2026.3/source/addonHandler/__init__.py));
@@ -906,7 +1126,7 @@ Since 3.3.8:
   The user must either clear the original's `NVDA+Alt+N` in Input gestures, or rebind one of them.
   **This must be stated in the readme and in the delivery notes.**
 
-## 13. Extension points
+## 14. Extension points
 
 1. **`/layout-parsing` (document parsing).** `ocrClient.parseResult` already tolerates
    `result.layoutParsingResults[0].prunedResult.rec_texts`. A real "page → Markdown" feature needs a method
@@ -929,11 +1149,16 @@ Since 3.3.8:
    `import globalPlugins.*` from it, otherwise the first start after upgrading from 2026.1/2026.2 may still hit
    stale modules.
 
-## 14. Known limitations and risks
+## 15. Known limitations and risks
 
 | Limitation | Detail | Impact |
 |---|---|---|
-| External service required | no engine inside the add-on | totally unusable when the service is down (one announcement per area + logs) |
+| External mode requires the service | no engine inside the add-on | unusable when the service is down (one announcement per area + logs) |
+| Built-in mode requires NVDA 2026.3+ | rapidocr-nvda's minimum NVDA version is also 2026.3 | on 2026.1/2026.2 only the external mode works; the add-on's own minimum stays 2026.1 |
+| Built-in mode never falls back | 906/907 are only announced | the user must switch back manually (documented in the UI) |
+| Built-in mode depends on a third-party add-on | rapidocr-nvda is not bundled; its models/language live in its settings | users must install/enable it; model problems are diagnosed there |
+| Built-in advanced parameters can rebuild the engine | RapidOCR caches at most 2 instances | the first recognition after a change can be slower; the default 15 s timeout covers it |
+| Built-in parameters can be locked by RapidOCR | its own advanced settings win | LION cannot override; documented as "RapidOCR wins" |
 | Line order is detection order | `rec_texts` order, joined with spaces | no effect on subtitles; whole documents need `/layout-parsing` |
 | More areas cost time linearly | one request in flight at a time | only check the areas you need |
 | Merged region capture has a cost | the farther apart the areas, the larger the union | off by default; on a large screen or with distant areas it can be slower than per-area captures |
@@ -941,12 +1166,12 @@ Since 3.3.8:
 | Stopping does not clear queued speech | already-queued texts finish playing | documented; disabling the add-on or quitting NVDA calls `cancelSpeech` |
 | Profile-global settings only work on NVDA 2026.3+ | 2026.1/2026.2 have no `config.configSections` | older versions remain profile-aware; edit settings under the base configuration there |
 | Old profile values for this add-on are ignored | once base-only is active only the base config is read | if settings look "reset" after upgrading, check whether they were saved while a profile was active; save once again |
-| 3.3.8 was not run inside an NVDA process | 3.3.7 was loaded in NVDA 2026.3 on this machine; 3.3.8 was verified offline and packaged only | code paths are covered by integration cases + static checks; **after the first real install confirm the panel, gesture, merged capture, profile switching and per-area threshold** |
-| Gesture conflict | same default key | must be unbound manually (§12) |
+| 3.3.9 UI and built-in mode need a real NVDA run | the tabbed UI, accessibility behaviour and the rapidocr-nvda integration were verified offline and packaged only | code paths are covered by integration cases + static checks; **after the first real install confirm the OCR-method switch, 906/907 announcements, the advanced dialog and the grouped region editor** |
+| Gesture conflict | same default key | must be unbound manually (§13) |
 | Token stored in clear text in `nvda.ini` | NVDA config is plain text anyway | mind the config directory permissions on shared machines |
 | Service listens on `0.0.0.0` | LAN-reachable, token-only protection | the add-on can target a remote host, but consider the exposure |
 
-## 15. Change checklist
+## 16. Change checklist
 
 1. Run `python -W ignore::ResourceWarning -m unittest discover -s tests -p 'test_*.py'` (with
    `PYTHONDONTWRITEBYTECODE=1`).
@@ -962,24 +1187,34 @@ Since 3.3.8:
 5. Changing the area model or crop maths? Update `regions.py`, `test_regions.py`, and the expectations of the
    "checked areas only / per-area crop" cases in `test_plugin_integration`.
 6. Changing a setting? Update `confspec`, the `lionGui.py` control, `onSave()`, the table in §6, and keep
-   `ConfigSectionTests.testSpecHasEveryKey` accurate.
-7. Bumping the version? Update `manifest.ini` `version` (it names the artifact) and
-   `test_package.EXPECTED_VERSION`.
-8. After packaging, record the SHA256 and size, and ship `tests/artifacts/build-report.json`.
-9. **Attribution rules**: every public document ends with the official dsh badge (Markdown: Shields.io linked
-   badge; plugin manuals: the local `../dsh-badge.png` official copy; `manifest.ini`/locale manifest: the plain-text
-   line `Powered by dsh — https://github.com/deepseek-ai/deepseek-harness`). Never restore the legacy AI
-   declarations. After changing a manual, rerun `scripts/make_readme_html.py` (packaging also regenerates it).
-10. Changing the config section or adding a key? Update `SPEC` in `src/installTasks.py` and
+   `ConfigSectionTests.testSpecHasEveryKey` accurate (17 keys in the full edition / 19 in lite).
+7. Changing the OCR method or built-in parameters? Update `ocrClient.buildClient`/`RapidOcrClient`,
+   `builtinParams.PARAM_GROUPS`, `advancedDialog.py`, both `confspec`/`SPEC` pairs and the lite staging; extend
+   `test_builtin_params.py`, `test_ocr_client.py`, `test_plugin_integration.py`; update the four manuals and this
+   guide. **Do not modify rapidocr-nvda itself.**
+8. Changing the UI? Follow the accessibility rules in §12.4 (named groups, preceding labels, standard buttons, no
+   composite controls), update the `.po` and rebuild the `.mo`, run `tests/test_accessibility.py`, and rebuild both
+   bundles.
+9. Bumping the version? Update `manifest.ini` `version` (it names the artifact), both manifests, the locale
+   manifests, the manuals, README/CHANGELOG/release-notes and `test_package.EXPECTED_VERSION`.
+10. After packaging, record the SHA256 and size, and ship `tests/artifacts/build-report.json`.
+11. **Attribution rules**: every public document ends with the official dsh badge (Markdown: Shields.io linked
+    badge; plugin manuals: the local `../dsh-badge.png` official copy; `manifest.ini`/locale manifest: the plain-text
+    line `Powered by dsh — https://github.com/deepseek-ai/deepseek-harness`). Never restore the legacy AI
+    declarations. After changing a manual, rerun `scripts/make_readme_html.py` (packaging also regenerates it).
+12. Changing the config section or adding a key? Update `SPEC` in `src/installTasks.py` and
     `variants/lite/src/installTasks.py` (`InstallTasksTests` asserts they match the plugin confspec via AST).
-11. Changing the process, commands or release boundaries? Update the root `AGENTS.md`,
+13. Changing the process, commands or release boundaries? Update the root `AGENTS.md`,
     `docs/发布流程.md` and this guide, then run the documentation tests.
 
-## 16. Licence and credits
+## 17. Licence and credits
 
 - Original LION: Stefan Moisei, Cary-rowen, anmi2004, hwf1324 (GPL v2 or later).
 - This fork: **xiaoshunxing** — external PaddleOCR service integration, multi-area OCR, queued speech,
-  settings panel, regex-filter defect fix, packaging slimming and the test system.
+  settings panel, regex-filter defect fix, packaging slimming and the test system, OCR-method and accessibility
+  rebuild.
+- Built-in mode depends on **rapidocr-nvda**, a separate third-party add-on (service API v1): not part of this
+  repository, not bundled, not modified; see its own project for authors.
 - Attribution appears in `manifest.ini` `author`, both readmes, and the changelog in
   `locale/zh_CN/manifest.ini`.
 - Releases must stay GPL v2+ and must not remove the original authors.

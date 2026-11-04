@@ -28,9 +28,12 @@ LITE_SRC = os.path.join(ROOT, "variants", "lite", "src")
 FULL_CLIENT = os.path.join(ROOT, "src", "globalPlugins", "lion", "ocrClient.py")
 DIST = os.path.join(ROOT, "dist")
 LITE_NAME = "LION-modified-lite"
-LITE_VERSION = "3.3.8"
+LITE_VERSION = "3.3.9"
 LITE_BUNDLE = os.path.join(DIST, "%s-%s.nvda-addon" % (LITE_NAME, LITE_VERSION))
 LITE_INSTALL_TASKS = os.path.join(LITE_SRC, "installTasks.py")
+
+#: lite 不保存副本、打包时从完整版复制的共享模块。
+SHARED_MODULES = ("ocrClient.py", "builtinParams.py", "advancedDialog.py")
 
 #: 官方 dsh 徽章：插件手册内嵌本地 PNG 副本（与完整版 src/doc/dsh-badge.png 逐字节一致）。
 DSH_PROJECT_URL = "https://github.com/deepseek-ai/deepseek-harness"
@@ -132,11 +135,15 @@ def _installMocks():
 
 
 def _stage():
-	"""把 lite 源码树 + 完整版 ocrClient.py 复制到临时目录，返回 (临时根, 包目录)。"""
+	"""把 lite 源码树 + 完整版的共享模块复制到临时目录，返回 (临时根, 包目录)。"""
 	tempRoot = tempfile.mkdtemp(prefix="lionlite-test-")
 	src = os.path.join(tempRoot, "src")
 	shutil.copytree(LITE_SRC, src)
-	shutil.copyfile(FULL_CLIENT, os.path.join(src, "globalPlugins", "lionlite", "ocrClient.py"))
+	for name in SHARED_MODULES:
+		shutil.copyfile(
+			os.path.join(ROOT, "src", "globalPlugins", "lion", name),
+			os.path.join(src, "globalPlugins", "lionlite", name),
+		)
 	return tempRoot, src
 
 
@@ -240,8 +247,8 @@ class ManifestTests(LiteHarness):
 		self.assertIn("Stefan Moisei", manifest["author"], "上游作者必须保留")
 		self.assertEqual(manifest["minimumNVDAVersion"], "2026.1", "最低支持版本保持 2026.1")
 		self.assertEqual(manifest["lastTestedNVDAVersion"], "2026.3")
-		self.assertIn("3.3.8", manifest["description"])
-		self.assertIn("版本 3.3.8", manifest["changelog"])
+		self.assertIn("3.3.9", manifest["description"])
+		self.assertIn("版本 3.3.9", manifest["changelog"])
 
 	def testNoLegacyAiDeclaration(self):
 		"""3.3.8 起旧 AI 声明行改为 dsh 署名；lite 的 manifest 里不得残留旧字面量。"""
@@ -263,8 +270,8 @@ class ManifestTests(LiteHarness):
 		with open(path, "rb") as handle:
 			translated = ConfigObj(handle, encoding="utf-8", default_encoding="utf-8")
 		self.assertEqual(str(translated["summary"]).strip('"'), "LION 修改版 lite")
-		self.assertIn("3.3.8", translated["description"])
-		self.assertIn("版本 3.3.8", translated["changelog"])
+		self.assertIn("3.3.9", translated["description"])
+		self.assertIn("版本 3.3.9", translated["changelog"])
 
 		if os.path.isfile(LITE_BUNDLE):
 			import zipfile
@@ -283,7 +290,10 @@ class ManifestTests(LiteHarness):
 
 	def testConfigKeys(self):
 		spec = self.package.confspec
-		self.assertEqual(len(spec), 17)
+		self.assertEqual(len(spec), 19)
+		self.assertIn("backend", spec)
+		self.assertIn("default='service'", spec["backend"])
+		self.assertIn("builtinAdvanced", spec)
 		self.assertIn("model", spec)
 		self.assertIn("/ocr", spec["model"])
 		self.assertIn("http://127.0.0.1:23353", spec["serviceUrl"])
@@ -329,7 +339,7 @@ class InstallTasksTests(LiteHarness):
 		return FakeConfigSections()
 
 	def testSpecMatchesPluginConfspec(self):
-		"""installTasks 内联的 SPEC 必须与插件 confspec 逐项一致（17 项）。
+		"""installTasks 内联的 SPEC 必须与插件 confspec 逐项一致（19 项）。
 
 		用 AST 比较而不是 import：不需要 NVDA 环境，也能发现漏改哪一处。
 		"""
@@ -338,7 +348,7 @@ class InstallTasksTests(LiteHarness):
 		)
 		install = _moduleLevelDict(LITE_INSTALL_TASKS, "SPEC")
 		self.assertEqual(ast.dump(plugin), ast.dump(install), "installTasks.SPEC 与插件 confspec 不一致")
-		self.assertEqual(len(ast.literal_eval(install)), 17)
+		self.assertEqual(len(ast.literal_eval(install)), 19)
 
 	def testSectionMatchesPlugin(self):
 		self.assertEqual(self.installTasks.SECTION, LITE_CONFIG_SECTION)
@@ -460,24 +470,28 @@ class BaseOnlySectionTests(LiteHarness):
 
 
 class ClientSyncTests(LiteHarness):
-	def testSourceTreeHasNoClientCopy(self):
-		"""lite 源码树不存 ocrClient.py，避免和完整版不同步。"""
-		self.assertFalse(
-			os.path.exists(os.path.join(LITE_SRC, "globalPlugins", "lionlite", "ocrClient.py"))
-		)
+	def testSourceTreeHasNoSharedModuleCopies(self):
+		"""lite 源码树不存共享模块，避免和完整版不同步。"""
+		for name in SHARED_MODULES:
+			with self.subTest(name=name):
+				self.assertFalse(
+					os.path.exists(os.path.join(LITE_SRC, "globalPlugins", "lionlite", name))
+				)
 
-	def testStagedClientIsIdenticalToFull(self):
-		staged = os.path.join(self.src, "globalPlugins", "lionlite", "ocrClient.py")
-		with open(staged, "rb") as handle:
-			stagedBytes = handle.read()
-		with open(FULL_CLIENT, "rb") as handle:
-			fullBytes = handle.read()
-		self.assertEqual(stagedBytes, fullBytes, "lite 的客户端必须与完整版逐字节一致")
+	def testStagedSharedModulesAreIdenticalToFull(self):
+		for name in SHARED_MODULES:
+			with self.subTest(name=name):
+				with open(os.path.join(self.src, "globalPlugins", "lionlite", name), "rb") as handle:
+					stagedBytes = handle.read()
+				with open(os.path.join(ROOT, "src", "globalPlugins", "lion", name), "rb") as handle:
+					fullBytes = handle.read()
+				self.assertEqual(stagedBytes, fullBytes, "lite 的共享模块必须与完整版逐字节一致")
 
 
 class ClientCompositionTests(LiteHarness):
 	def testMakeOcrClientUsesBaseAndModel(self):
 		conf = self.package.config.conf[LITE_CONFIG_SECTION]
+		conf["backend"] = "service"
 		conf["serviceUrl"] = "http://127.0.0.1:23353"
 		conf["model"] = "/layout-parsing"
 		client = self.package.makeOcrClient()
@@ -486,10 +500,20 @@ class ClientCompositionTests(LiteHarness):
 
 	def testFullUrlModelWins(self):
 		conf = self.package.config.conf[LITE_CONFIG_SECTION]
+		conf["backend"] = "service"
 		conf["serviceUrl"] = ""
 		conf["model"] = "http://other:9000/ocr"
 		client = self.package.makeOcrClient()
 		self.assertEqual(client.base_url, "http://other:9000/ocr")
+
+	def testBuiltinBackendReturnsLocalClient(self):
+		conf = self.package.config.conf[LITE_CONFIG_SECTION]
+		conf["backend"] = "builtin"
+		conf["builtinAdvanced"] = '{"detThresh": 0.3}'
+		conf["scoreThresh"] = 0.5
+		client = self.package.makeOcrClient()
+		self.assertIsInstance(client, self.package.ocrClient.RapidOcrClient)
+		self.assertEqual(client.params(), {"detThresh": 0.3, "textScore": 0.5})
 
 
 def _ocrResult(text=""):
@@ -503,12 +527,17 @@ class FakeOcrClient:
 	def __init__(self):
 		self.results: list = []
 		self.lastErrorBrief = "stub error"
+		self.imageCalls: list = []
 
 	def feed(self, *results):
 		self.results.extend(results)
 
 	def encodeImage(self, image):
 		return b""
+
+	def runImage(self, image):
+		self.imageCalls.append(image)
+		return self.runBytes(image)
 
 	def runBytes(self, data):
 		return self.results.pop(0)
@@ -690,7 +719,7 @@ class TranslationTests(LiteHarness):
 		poPath = os.path.join(self.src, "locale", "zh_CN", "LC_MESSAGES", "nvda.po")
 		with open(poPath, encoding="utf-8") as handle:
 			po = handle.read()
-		for name in ("__init__.py", "lionGui.py"):
+		for name in ("__init__.py", "lionGui.py", "ocrClient.py", "builtinParams.py", "advancedDialog.py"):
 			with open(os.path.join(self.src, "globalPlugins", "lionlite", name),
 					  encoding="utf-8") as handle:
 				source = handle.read()
@@ -740,8 +769,8 @@ class DocTests(unittest.TestCase):
 		for lang in ("zh_CN", "en"):
 			text = self._text(os.path.join("doc", lang, "readme.md"))
 			with self.subTest(lang=lang):
-				self.assertIn("3.3.8", text)
-				self.assertNotIn("3.3.7", text, "手册里的版本引用应全部改为 3.3.8")
+				self.assertIn("3.3.9", text)
+				self.assertNotIn("3.3.8", text, "手册里的版本引用应全部改为 3.3.9")
 
 	def testProfileSectionPresent(self):
 		self.assertIn("## 配置档案", self._text(os.path.join("doc", "zh_CN", "readme.md")))
@@ -776,6 +805,8 @@ class LiteBundleTests(unittest.TestCase):
 			"globalPlugins/lionlite/__init__.py",
 			"globalPlugins/lionlite/lionGui.py",
 			"globalPlugins/lionlite/ocrClient.py",
+			"globalPlugins/lionlite/builtinParams.py",
+			"globalPlugins/lionlite/advancedDialog.py",
 			"doc/zh_CN/readme.html",
 			"doc/en/readme.html",
 			"doc/dsh-badge.png",
@@ -783,9 +814,13 @@ class LiteBundleTests(unittest.TestCase):
 		):
 			self.assertIn(entry, self.entries, entry)
 
-	def testBundledClientMatchesFull(self):
-		with open(FULL_CLIENT, "rb") as handle:
-			self.assertEqual(self.zipFile.read("globalPlugins/lionlite/ocrClient.py"), handle.read())
+	def testBundledSharedModulesMatchFull(self):
+		for name in SHARED_MODULES:
+			with self.subTest(name=name):
+				with open(os.path.join(ROOT, "src", "globalPlugins", "lion", name), "rb") as handle:
+					self.assertEqual(
+						self.zipFile.read("globalPlugins/lionlite/" + name), handle.read()
+					)
 
 	def testNoFullVersionOnlyFiles(self):
 		for forbidden in ("globalPlugins/lion/regions.py", "globalPlugins/lion/dedup.py",

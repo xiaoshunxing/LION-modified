@@ -12,8 +12,8 @@ body:
     id: addon_version
     attributes:
       label: 插件版本
-      description: 例如 3.3.8
-      placeholder: 3.3.8
+      description: 例如 3.3.9
+      placeholder: 3.3.9
     validations:
       required: true
   - type: dropdown
@@ -26,25 +26,43 @@ body:
         - 两个都装了
     validations:
       required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 识别方式
+      options:
+        - 外部 PaddleOCR（HTTP 服务）
+        - 内置 RapidOCR（rapidocr-nvda）
+        - 两种都试过 / 不确定
+    validations:
+      required: true
   - type: input
     id: nvda_version
     attributes:
       label: NVDA 版本
-      placeholder: "2026.2"
+      placeholder: "2026.3"
     validations:
       required: true
   - type: input
+    id: rapidocr_version
+    attributes:
+      label: rapidocr-nvda 版本（内置 RapidOCR 模式必填）
+      description: 在 NVDA 设置 → RapidOCR 或插件商店中查看；本插件不打包它。例如 0.5.0
+      placeholder: "0.5.0"
+    validations:
+      required: false
+  - type: input
     id: service
     attributes:
-      label: OCR 服务与端点
+      label: 外部 OCR 服务与端点（外部 PaddleOCR 模式必填）
       description: 只写地址类型/端点，不要写令牌。例如 本机 /ocr、局域网 /layout-parsing
     validations:
-      required: true
+      required: false
   - type: textarea
     id: steps
     attributes:
       label: 复现步骤
-      description: 越具体越好；如果与特定区域/裁剪/去重策略有关，请写清。
+      description: 越具体越好；如果与特定区域/裁剪/去重策略/高级参数有关，请写清。
     validations:
       required: true
   - type: textarea
@@ -57,6 +75,7 @@ body:
     id: actual
     attributes:
       label: 实际结果
+      description: 如果出现 906（不可用）或 907（模型不可用），请写明；内置模式不会自动回退到外部服务。
     validations:
       required: true
   - type: textarea
@@ -73,7 +92,7 @@ body:
       options:
         - label: 我没有在 issue 中粘贴服务令牌或其它密钥
           required: true
-        - label: 我已确认这是 LION 修改版的问题，而不是上游 LION 或 OCR 服务本身
+        - label: 我已确认这是 LION 修改版的问题，而不是上游 LION、OCR 服务或 rapidocr-nvda 本身
           required: false
   - type: markdown
     attributes:
