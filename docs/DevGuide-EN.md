@@ -588,7 +588,7 @@ officialName(key) -> official parameter name
   1. OCR method (`OCR method`): drop-down labelled `&Method:`, External PaddleOCR / Built-in RapidOCR, with a
      description line below;
   2. Current backend: `External PaddleOCR service` and `Built-in RapidOCR` — **only one is visible at a time**;
-     `_setGroupVisible()` hides the other as a whole via `sizer.GetContainingSizer().Show(sizer, visible)` +
+     `_setGroupVisible()` hides the other as a whole via `group.containerSizer.Show(group.sizer, visible)` +
      `Layout()`, **not** `ShowItems(False)` (which leaves about 24 px of blank space);
   3. OCR engine parameters: minimum recognition score, detection longest side, request timeout;
   4. OCR regions (full edition `OCR regions`: `&Region list:` label, add/edit/remove/move buttons, merged capture;
@@ -744,7 +744,7 @@ label; the settings panel and advanced-parameter tabs must use `wx.StaticBoxSize
 must have a 4-page `wx.Notebook` + `CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId` + initial focus;
 list controls must be preceded by `StaticText`; labels must go through `addLabeledControl`/`associateElements`;
 switching the OCR method must use `_setGroupVisible` to hide the inactive backend group (not merely disable it) and
-must really collapse it via `GetContainingSizer()` + `container.Show(sizer, visible)`; the group titles must be
+must really collapse it via the stored `group.containerSizer` + `container.Show(group.sizer, visible)`; the group titles must be
 `OCR engine parameters` / `Speech and filters` (the old `Recognition parameters` / `Speech` must not come back);
 the built-in status model must contain `_builtinState`, `_applyBuiltinState`, `builtinHintText`,
 `BUILTIN_STATUS_READING`, `BUILTIN_STATUS_FAILED` and `NOT_TESTED`; the old `_serviceInputs`/`testBuiltin` code must
@@ -1139,7 +1139,7 @@ Since 3.3.8:
   PaddleOCR service or built-in RapidOCR, only one shown) / OCR engine parameters / OCR regions (lite: OCR area) /
   Speech and filters. Control labels: `&Method:`, `&Region list:`.
 - **Switching the OCR method hides the inactive backend group as a whole** via `_setGroupVisible()`:
-  `sizer.GetContainingSizer().Show(sizer, visible)` + `Layout()` (not `ShowItems(False)`, which leaves about 24 px
+  `group.containerSizer.Show(group.sizer, visible)` + `Layout()` (not `ShowItems(False)`, which leaves about 24 px
   of blank space); the external group keeps "Test / get models" and its result text (initially "Not tested yet."),
   the built-in group keeps "Refresh status" and "Advanced...".
 - The five built-in states are mapped by `_builtinState()` to `(state, status, hint)`:
@@ -1249,7 +1249,7 @@ Since 3.3.8:
    `test_builtin_params.py`, `test_ocr_client.py`, `test_plugin_integration.py`; update the four manuals and this
    guide. **Do not modify rapidocr-nvda itself.**
 8. Changing the UI? Follow the accessibility rules in §12.4 (five named groups, preceding labels, standard buttons,
-   no composite controls, whole-group show/hide via `containingSizer.Show`, five built-in states), update the `.po`
+   no composite controls, whole-group show/hide via `containerSizer.Show`, five built-in states), update the `.po`
    (the `&` goes before an ASCII letter) and rebuild the `.mo`, run `tests/test_accessibility.py` /
    `test_manifest_and_config`, and rebuild both bundles.
 9. Bumping the version? Update `manifest.ini` `version` (it names the artifact), both manifests, the locale

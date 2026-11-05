@@ -137,8 +137,9 @@ class BackendVisibilityTests(unittest.TestCase):
 				self.assertIn("_setGroupVisible", source)
 				self.assertIn("self._serviceGroup", source)
 				self.assertIn("self._builtinGroup", source)
-				self.assertIn("GetContainingSizer", source)
+				self.assertIn("group.containerSizer = parentHelper.sizer", source)
 				self.assertIn("container.Show(sizer, visible)", source)
+				self.assertNotIn("sizer.GetContainingSizer()", source)
 				self.assertNotIn("_serviceInputs", source)
 				self.assertNotIn("testBuiltin", source)
 

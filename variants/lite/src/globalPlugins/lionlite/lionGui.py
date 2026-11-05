@@ -97,6 +97,9 @@ def _namedGroup(parent, parentHelper, label: str):
 	boxSizer = wx.StaticBoxSizer(wx.VERTICAL, parent, label=label)
 	group = guiHelper.BoxSizerHelper(parent, sizer=boxSizer)
 	parentHelper.addItem(group)
+	# wx.Sizer 没有 GetContainingSizer()；把真正持有此分组的容器 sizer
+	# 记在分组上，供 _setGroupVisible() 整项 Show/Hide 使用。
+	group.containerSizer = parentHelper.sizer
 	return group
 
 
@@ -109,10 +112,10 @@ def _setGroupVisible(group, visible: bool) -> None:
 	sizer = getattr(group, "sizer", None)
 	if sizer is None:
 		return
-	container = sizer.GetContainingSizer()
+	container = getattr(group, "containerSizer", None)
 	if container is not None:
 		# 直接隐藏父 sizer 中的这一项：ShowItems(False) 会留下约 24px 的空白，
-		# 而 containingSizer.Show(subSizer, False) 能真正折叠。
+		# 而 containerSizer.Show(subSizer, False) 能真正折叠。
 		container.Show(sizer, visible)
 	else:  # 兜底：没有父 sizer 时逐项隐藏
 		staticBox = sizer.GetStaticBox() if hasattr(sizer, "GetStaticBox") else None
