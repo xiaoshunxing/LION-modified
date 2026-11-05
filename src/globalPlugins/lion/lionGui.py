@@ -122,6 +122,9 @@ def _namedGroup(parent, parentHelper, label: str):
 	# wx.Sizer 没有 GetContainingSizer()；把真正持有此分组的容器 sizer
 	# 记在分组上，供 _setGroupVisible() 整项 Show/Hide 使用。
 	group.containerSizer = parentHelper.sizer
+	# 直接 addItem 的控件必须以 StaticBox 为父窗口；用面板会让 wx 把控件
+	# 排到分组外（曾导致“排队朗读”叠到内置状态提示上）。
+	group.staticBox = boxSizer.GetStaticBox()
 	return group
 
 
@@ -281,7 +284,7 @@ class RegionEditDialog(gui.settingsDialogs.SettingsDialog):
 		override = self._region.get("classicThreshold")
 		initialPercent = globalPercent if override is None else int(round(float(override) * 100))
 		self.similarityInheritCheckBox = dedupGroup.addItem(
-			wx.CheckBox(self, label=_("Use &global similarity threshold")),
+			wx.CheckBox(dedupGroup.staticBox, label=_("Use &global similarity threshold")),
 		)
 		self.similarityInheritCheckBox.SetValue(override is None)
 		self.classicThresholdEdit = dedupGroup.addLabeledControl(
@@ -390,11 +393,13 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.serviceTokenEdit.SetValue(conf["serviceToken"])
 
 		self.testButton = group.addItem(
-			wx.Button(self, label=_("&Test / get models")),
+			wx.Button(group.staticBox, label=_("&Test / get models")),
 		)
 		self.testButton.SetToolTip(TEST_TOOLTIP)
 		self.testButton.Bind(wx.EVT_BUTTON, self.onTestAndDiscover)
-		self.testResultText = group.addItem(wx.StaticText(self, label=NOT_TESTED))
+		self.testResultText = group.addItem(
+			wx.StaticText(group.staticBox, label=NOT_TESTED),
+		)
 
 		self.imageFormatList = group.addLabeledControl(
 			_("Image &format:"),
@@ -404,7 +409,7 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.imageFormatList.SetSelection(int(conf["imageFormat"]))
 
 		self.visualizeCheckBox = group.addItem(
-			wx.CheckBox(self, label=_("Return &visualisation image (slow)")),
+			wx.CheckBox(group.staticBox, label=_("Return &visualisation image (slow)")),
 		)
 		self.visualizeCheckBox.SetValue(bool(conf["visualize"]))
 		return group
@@ -412,14 +417,18 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 	def _makeBuiltinGroup(self, settingsSizerHelper):
 		"""分组 3：内置 RapidOCR 的状态、刷新与高级参数入口（只在内置方式下显示）。"""
 		group = self._group(settingsSizerHelper, _("Built-in RapidOCR"))
-		self.builtinStatusText = group.addItem(wx.StaticText(self, label=""))
+		self.builtinStatusText = group.addItem(
+			wx.StaticText(group.staticBox, label=""),
+		)
 		buttonRow = guiHelper.ButtonHelper(wx.HORIZONTAL)
-		self.refreshButton = buttonRow.addButton(self, label=REFRESH_LABEL)
-		self.advancedButton = buttonRow.addButton(self, label=_("&Advanced..."))
+		self.refreshButton = buttonRow.addButton(group.staticBox, label=REFRESH_LABEL)
+		self.advancedButton = buttonRow.addButton(group.staticBox, label=_("&Advanced..."))
 		group.addItem(buttonRow.sizer)
-		self.builtinHintText = group.addItem(wx.StaticText(self, label=""))
+		self.builtinHintText = group.addItem(
+			wx.StaticText(group.staticBox, label=""),
+		)
 		self.builtinSummary = group.addItem(
-			wx.StaticText(self, label=summary(self._builtinAdvanced)),
+			wx.StaticText(group.staticBox, label=summary(self._builtinAdvanced)),
 		)
 		self.refreshButton.SetToolTip(REFRESH_TOOLTIP)
 		self.advancedButton.SetToolTip(ADVANCED_TOOLTIP)
@@ -463,7 +472,9 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		)
 		self.backendChoice.SetToolTip(BACKEND_TOOLTIP)
 		self.backendChoice.Bind(wx.EVT_CHOICE, self.onBackendChanged)
-		self.backendDescription = methodGroup.addItem(wx.StaticText(self, label=""))
+		self.backendDescription = methodGroup.addItem(
+			wx.StaticText(methodGroup.staticBox, label=""),
+		)
 
 		# ------------------------------------------------ 2. 外部 PaddleOCR 服务
 		self._serviceGroup = self._makeServiceGroup(settingsSizerHelper)
@@ -537,12 +548,12 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.regexFiltersEdit.Bind(wx.EVT_CHAR_HOOK, self.onRegexKeyHook)
 
 		self.notifyOnErrorCheckBox = speechGroup.addItem(
-			wx.CheckBox(self, label=_("Announce &errors once")),
+			wx.CheckBox(speechGroup.staticBox, label=_("Announce &errors once")),
 		)
 		self.notifyOnErrorCheckBox.SetValue(bool(conf["notifyOnError"]))
 
 		self.queueSpeechCheckBox = speechGroup.addItem(
-			wx.CheckBox(self, label=_("&Queue speech")),
+			wx.CheckBox(speechGroup.staticBox, label=_("&Queue speech")),
 		)
 		self.queueSpeechCheckBox.SetValue(bool(conf["queueSpeech"]))
 
@@ -556,11 +567,11 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 		# 列表控件前必须有 StaticText 标签（读屏把它作为列表名）。
 		group.addItem(
-			wx.StaticText(self, label=_("&Region list:")),
+			wx.StaticText(group.staticBox, label=_("&Region list:")),
 		)
 		self.regionList = group.addItem(
 			nvdaControls.AutoWidthColumnCheckListCtrl(
-				self,
+				group.staticBox,
 				style=wx.LC_REPORT | wx.LC_SINGLE_SEL,
 				autoSizeColumn="LAST",
 				size=(-1, 150),
@@ -573,13 +584,13 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.regionList.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self.onRegionActivated)
 
 		buttonRow = guiHelper.ButtonHelper(wx.HORIZONTAL)
-		self.enableAllButton = buttonRow.addButton(self, label=_("Enable &all"))
-		self.disableAllButton = buttonRow.addButton(self, label=_("Disable a&ll"))
-		self.addRegionButton = buttonRow.addButton(self, label=_("&Add..."))
-		self.editRegionButton = buttonRow.addButton(self, label=_("&Edit..."))
-		self.removeRegionButton = buttonRow.addButton(self, label=_("&Remove"))
-		self.moveUpButton = buttonRow.addButton(self, label=_("Move &up"))
-		self.moveDownButton = buttonRow.addButton(self, label=_("Move &down"))
+		self.enableAllButton = buttonRow.addButton(group.staticBox, label=_("Enable &all"))
+		self.disableAllButton = buttonRow.addButton(group.staticBox, label=_("Disable a&ll"))
+		self.addRegionButton = buttonRow.addButton(group.staticBox, label=_("&Add..."))
+		self.editRegionButton = buttonRow.addButton(group.staticBox, label=_("&Edit..."))
+		self.removeRegionButton = buttonRow.addButton(group.staticBox, label=_("&Remove"))
+		self.moveUpButton = buttonRow.addButton(group.staticBox, label=_("Move &up"))
+		self.moveDownButton = buttonRow.addButton(group.staticBox, label=_("Move &down"))
 		group.addItem(buttonRow.sizer)
 		self.enableAllButton.Bind(wx.EVT_BUTTON, self.onEnableAll)
 		self.disableAllButton.Bind(wx.EVT_BUTTON, self.onDisableAll)
@@ -592,7 +603,7 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		# 合并区域截图（可选）：把所有启用区域一次抓下来再本地裁剪。
 		# 区域彼此离得远时并集很大、单次抓屏更慢，所以默认关闭。
 		self.mergeCaptureCheckBox = group.addItem(
-			wx.CheckBox(self, label=_("Merge region &capture (one screenshot)")),
+			wx.CheckBox(group.staticBox, label=_("Merge region &capture (one screenshot)")),
 		)
 		self.mergeCaptureCheckBox.SetValue(bool(conf["mergeCapture"]))
 

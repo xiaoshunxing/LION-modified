@@ -133,6 +133,9 @@ way to hear several areas at once.
     inner HWND has no label, so they read as "edit box". The settings panel and advanced-parameter tabs therefore
     use `wx.StaticBoxSizer` named groups, and dialogs use standard OK/Cancel
     (`CreateStdDialogButtonSizer` + `SetAffirmativeId`/`SetEscapeId`) plus an initial focus.
+    Controls added directly to a `StaticBoxSizer` (whether via `addItem` or a `ButtonHelper`)
+    must be parented to `group.staticBox`, not to the panel; otherwise wx may lay them
+    outside the group (for example, a checkbox can overlap the previous group).
     `tests/test_accessibility.py` locks these rules down with static checks.
 
 14. **Why lite shares the OCR-method and advanced-parameter code.** `ocrClient.py`, `builtinParams.py` and

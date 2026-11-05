@@ -166,6 +166,20 @@ class BackendVisibilityTests(unittest.TestCase):
 				self.assertNotIn('_("Recognition parameters")', source)
 				self.assertNotIn('_("Speech")', source)
 
+	def testGroupChildControlsUseStaticBoxParent(self):
+		"""直接 addItem 的控件必须以 StaticBox 为父窗口，否则会跑出分组。"""
+		for path in (FULL_UI, LITE_UI):
+			source = read(path)
+			with self.subTest(path=os.path.basename(path)):
+				self.assertIn("group.staticBox = boxSizer.GetStaticBox()", source)
+				self.assertIn("speechGroup.staticBox", source)
+				self.assertIn("group.staticBox", source)
+				self.assertNotIn('wx.CheckBox(self, label=_("&Queue speech"))', source)
+		advanced = read(ADVANCED_UI)
+		self.assertIn("staticBox = boxSizer.GetStaticBox()", advanced)
+		self.assertIn("wx.StaticText(staticBox", advanced)
+		self.assertNotIn("wx.StaticText(page", advanced)
+
 	def testEachBackendOwnsItsAction(self):
 		for path in (FULL_UI, LITE_UI):
 			source = read(path)

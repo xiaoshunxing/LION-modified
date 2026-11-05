@@ -106,13 +106,14 @@ class BuiltinAdvancedDialog(wx.Dialog):
 		page = wx.Panel(parent)
 		boxSizer = wx.StaticBoxSizer(wx.VERTICAL, page, label=title)
 		helper = guiHelper.BoxSizerHelper(page, sizer=boxSizer)
+		staticBox = boxSizer.GetStaticBox()
 
 		for key, label, kind, options, tooltip in items:
 			# 标签文本带官方参数名，便于用户对照 RapidOCR 文档。
 			labelText = f"{label}（{officialName(key)}）"
 			# 必须先创建 StaticText 再创建控件：读屏取前面紧邻的标签作为控件名。
-			labelControl = wx.StaticText(page, label=labelText)
-			control = self._makeControl(page, kind, options, self.values.get(key))
+			labelControl = wx.StaticText(staticBox, label=labelText)
+			control = self._makeControl(staticBox, kind, options, self.values.get(key))
 			control.SetToolTip(tooltip)
 			helper.addItem(
 				guiHelper.associateElements(labelControl, control),
