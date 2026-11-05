@@ -136,6 +136,9 @@ way to hear several areas at once.
     Controls added directly to a `StaticBoxSizer` (whether via `addItem` or a `ButtonHelper`)
     must be parented to `group.staticBox`, not to the panel; otherwise wx may lay them
     outside the group (for example, a checkbox can overlap the previous group).
+    After changing a label or calling `Wrap()` on such a child, call the **panel's**
+    `self.Layout()`; `StaticBox.Layout()` does not re-run the panel sizer and can leave
+    the hint and summary overlapping.
     `tests/test_accessibility.py` locks these rules down with static checks.
 
 14. **Why lite shares the OCR-method and advanced-parameter code.** `ocrClient.py`, `builtinParams.py` and

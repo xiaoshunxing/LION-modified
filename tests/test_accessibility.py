@@ -175,6 +175,8 @@ class BackendVisibilityTests(unittest.TestCase):
 				self.assertIn("speechGroup.staticBox", source)
 				self.assertIn("group.staticBox", source)
 				self.assertNotIn('wx.CheckBox(self, label=_("&Queue speech"))', source)
+				# 更新提示/结果后必须重排面板 sizer；静态框自身没有面板 sizer。
+				self.assertNotIn("GetParent().Layout()", source)
 		advanced = read(ADVANCED_UI)
 		self.assertIn("staticBox = boxSizer.GetStaticBox()", advanced)
 		self.assertIn("wx.StaticText(staticBox", advanced)

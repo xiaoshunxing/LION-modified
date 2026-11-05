@@ -261,9 +261,9 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		installed = state != "missing"
 		self.advancedButton.Enable(installed)
 		self.builtinSummary.Show(installed)
-		parent = self.builtinStatusText.GetParent()
-		if parent is not None:
-			parent.Layout()
+		# 控件现在以 StaticBox 为父窗口，StaticBox 本身没有面板 sizer；
+		# 必须重新布局整个设置面板，否则换行后的提示会与摘要重叠。
+		self.Layout()
 
 	def makeSettings(self, settingsSizer: wx.BoxSizer):
 		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
@@ -453,7 +453,7 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 			if dialog.ShowModal() == wx.ID_OK:
 				self._builtinAdvanced = dialog.values
 				self.builtinSummary.SetLabel(summary(self._builtinAdvanced))
-				self.builtinSummary.GetParent().Layout()
+				self.Layout()
 		finally:
 			dialog.Destroy()
 
@@ -643,7 +643,7 @@ class LIONSettingsPanel(gui.settingsDialogs.SettingsPanel):
 		"""把结果同时写到面板与语音输出，方便屏幕阅读器用户。"""
 		self.testResultText.SetLabel(text)
 		self.testResultText.Wrap(640)
-		self.testResultText.GetParent().Layout()
+		self.Layout()
 		ui.message(text)
 
 	def onRegexKeyHook(self, event):
