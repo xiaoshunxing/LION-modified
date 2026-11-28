@@ -32,7 +32,7 @@ The drop-down inside is labelled **Method:**.
 | Option | Behaviour | Requirements |
 |---|---|---|
 | **External PaddleOCR** (default) | Connects to a separately running PaddleOCR HTTP service; identical to the previous release | NVDA 2026.1+; you run the service |
-| **Built-in RapidOCR** | Calls the rapidocr-nvda add-on inside the NVDA process (service API v1); **fully offline**, no network and no external service | NVDA **2026.3+**; **rapidocr-nvda** installed and enabled (currently 0.5.0) |
+| **Built-in RapidOCR** | Calls the rapidocr-nvda add-on inside the NVDA process (service API v1); **fully offline**, no network and no external service | NVDA **2026.3+**; **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)** installed and enabled (open-source project, currently 0.5.0) |
 
 - The panel has five named groups: **OCR method / Current backend / OCR engine parameters / OCR area /
   Speech and filters**. The "Current backend" group shows only the selected backend: "External PaddleOCR service"
@@ -42,6 +42,9 @@ The drop-down inside is labelled **Method:**.
   "External PaddleOCR" yourself when you need the external service.
 - A switch takes effect as soon as the settings are saved; no NVDA restart is needed.
 - lite itself still supports NVDA 2026.1 minimum; the built-in mode needs 2026.3+.
+- **Getting rapidocr-nvda**: the built-in mode depends on the open-source [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)
+  add-on (a separate NVDA add-on, not bundled with this one; NVDA 2026.3+ required). Download, installation and model
+  import are described in its project.
 
 ## Built-in RapidOCR
 
@@ -51,7 +54,7 @@ With **Built-in RapidOCR** selected the group is read-only; there is no model pi
 
 | Status line | Meaning | Next step |
 |---|---|---|
-| Not detected. | No rapidocr-nvda service found | Install and enable rapidocr-nvda (NVDA 2026.3+ required) and press **Refresh status**; **Advanced...** is disabled and the parameter summary hidden while missing |
+| Not detected. | No rapidocr-nvda service found | Install and enable [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) (NVDA 2026.3+ required) and press **Refresh status**; **Advanced...** is disabled and the parameter summary hidden while missing |
 | Unable to read the RapidOCR status. | Reading its status raised an error or returned empty | Press **Refresh status** again; if it persists, check the NVDA log |
 | RapidOCR is disabled in its settings. | The service is disabled in rapidocr-nvda's own settings | Enable the service in Settings → RapidOCR and press **Refresh status** |
 | Not ready: no usable detection or recognition model. | No usable detection or recognition model | Import or select models in Settings → RapidOCR and press **Refresh status** |
@@ -70,7 +73,7 @@ Error codes:
 
 | Code | Meaning | What to do |
 |---|---|---|
-| **906** | Built-in OCR unavailable (rapidocr-nvda missing, not enabled, or disabled in its own settings) | Install/enable rapidocr-nvda and restart NVDA; or switch back to External PaddleOCR |
+| **906** | Built-in OCR unavailable (rapidocr-nvda missing, not enabled, or disabled in its own settings) | Install/enable [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) and restart NVDA; or switch back to External PaddleOCR |
 | **907** | Built-in model unavailable (no usable detection/recognition model, or model verification failed) | Import or select models in Settings → RapidOCR and retry |
 
 The built-in mode **does not fall back** to the external service; speech announces only the code and a short reason,
@@ -208,7 +211,7 @@ The major version follows upstream **3.3** (original LION 3.3.0); releases use *
 - Based on [LION](https://github.com/anmi2004/LION) by Stefan Moisei, Cary-rowen, anmi2004 and hwf1324.
 - Distributed under the **GNU General Public License v2 or later** (GPL-2.0-or-later); the full text is in `COPYING.txt` in the bundle or repository.
 - Original authorship is fully preserved; lite edition and UI wording by xiaoshunxing.
-- Built-in RapidOCR mode uses the separate **rapidocr-nvda** add-on (service API v1; see its project for authors).
+- Built-in RapidOCR mode uses the separate open-source **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)** add-on (service API v1; see its project for authors).
   It is not bundled with this add-on; LION only calls its public service API.
 - This add-on is based on LION; we are not affiliated with NV Access or the original authors.
 

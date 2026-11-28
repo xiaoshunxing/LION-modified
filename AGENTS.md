@@ -13,7 +13,7 @@
 - 共享模块以完整版为单一真源：lite 的 `ocrClient.py`、`builtinParams.py`、`advancedDialog.py` **不保存副本**，
   打包时从完整版复制到 staging（`build/lite/`）。
 - 识别方式二选一：**外部 PaddleOCR HTTP 服务**（默认示例 `http://127.0.0.1:23353`）或 **内置 RapidOCR**
-  （调用 NVDA 进程内的 rapidocr-nvda 插件，服务 API v1，完全离线）。插件不内置引擎、模型或 PIL。
+  （调用 NVDA 进程内的 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) 插件，服务 API v1，完全离线）。插件不内置引擎、模型或 PIL。
 - `rapidocr-nvda` 是**可选的独立插件，不纳入本仓库、不随包分发**；LION 只消费其公开服务接口，
   不写对方配置、不改对方代码，模型与语言由 rapidocr-nvda 自己的设置管理。
 - 配置键 `backend`（`option('service', 'builtin')`，默认 `service`）选择识别方式；

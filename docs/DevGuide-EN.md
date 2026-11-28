@@ -41,7 +41,7 @@ way to hear several areas at once.
 
 | | Original LION 3.3.0 | LION modified 3.3.9 |
 |---|---|---|
-| OCR method | bundled `PaddleOCR-json.exe` over a pipe | **one of two: external PaddleOCR HTTP service (default) / built-in RapidOCR (rapidocr-nvda inside NVDA)** |
+| OCR method | bundled `PaddleOCR-json.exe` over a pipe | **one of two: external PaddleOCR HTTP service (default) / built-in RapidOCR ([rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) inside NVDA)** |
 | Capture areas | one | **a list of areas: add/edit/remove/reorder, each with a check box** |
 | Speech | always interrupting | optional **queued speech** (`speech.Spri.NEXT`), no interruptions |
 | Target per area | one global target | **each area picks its own** (navigator object / whole screen / current window / current control) |
@@ -50,7 +50,7 @@ way to hear several areas at once.
 | Add-on ID | `LION` | `LION-modified` (coexists with the original) |
 | Config section | `lion` | `LION-modified` |
 | Add-on size | 310.4 MB | **59.4 KB** |
-| Third-party payload | bundled PIL 13.9 MB + engine 296.4 MB | none (stdlib + NVDA's own PIL); the built-in mode's optional dependency rapidocr-nvda is a separate add-on and is not bundled |
+| Third-party payload | bundled PIL 13.9 MB + engine 296.4 MB | none (stdlib + NVDA's own PIL); the built-in mode's optional dependency [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) is a separate open-source add-on and is not bundled |
 
 ### Key decisions and why
 
@@ -204,7 +204,7 @@ LION-modified/
 | Target NVDA | `%ProgramFiles%\NVDA` (**2026.3**, Python **3.13**; the add-on requires at least 2026.1) |
 | OCR service (external mode) | `http://127.0.0.1:23353`, deployed under `<service-deploy-dir>` |
 | Service token (external mode) | `<service-deploy-dir>\config\api_token.txt` |
-| rapidocr-nvda (built-in mode, optional) | separate add-on (currently 0.5.0, service API v1); not part of this repo, called only through its public service API |
+| [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) (built-in mode, optional) | separate open-source add-on (currently 0.5.0, service API v1); not part of this repo, called only through its public service API |
 
 ### Run everything
 
@@ -388,7 +388,7 @@ consecutive failure** (gated by `notifyOnError`) and logs the rest; one success 
 
 ### Built-in RapidOCR service contract (3.3.9)
 
-LION neither modifies nor bundles rapidocr-nvda; it only calls the **service API v1** that rapidocr-nvda exposes
+LION neither modifies nor bundles [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda); it only calls the **service API v1** that rapidocr-nvda exposes
 inside the NVDA process:
 
 - Service lookup: prefer `builtins._rapidOcrService` (a callable factory), then
@@ -1166,7 +1166,7 @@ Since 3.3.8:
 
 ### 12.5 rapidocr-nvda is untouched
 
-- rapidocr-nvda is a separate add-on (currently 0.5.0, service API v1): **not part of this repository, not bundled,
+- [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) is a separate open-source add-on (currently 0.5.0, service API v1): **not part of this repository, not bundled,
   not modified by this release**.
 - LION only calls its public service API; it never writes its configuration or models. Models and language are
   changed by the user in Settings → RapidOCR.
@@ -1276,7 +1276,7 @@ Since 3.3.8:
 - This fork: **xiaoshunxing** — external PaddleOCR service integration, multi-area OCR, queued speech,
   settings panel, regex-filter defect fix, packaging slimming and the test system, OCR-method and accessibility
   rebuild.
-- Built-in mode depends on **rapidocr-nvda**, a separate third-party add-on (service API v1): not part of this
+- Built-in mode depends on **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)**, a separate open-source third-party add-on (service API v1): not part of this
   repository, not bundled, not modified; see its own project for authors.
 - Attribution appears in `manifest.ini` `author`, both readmes, and the changelog in
   `locale/zh_CN/manifest.ini`.

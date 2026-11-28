@@ -10,7 +10,7 @@
 - Python 3.12 或更高；
 - NVDA 2026.3（做安装/面板冒烟测试时需要；插件最低支持 2026.1；内置 RapidOCR 模式需要 2026.3+）；
 - 外部 PaddleOCR 模式：推荐在本机部署 PaddleOCR HTTP 服务；在线测试示例地址 `http://127.0.0.1:23353`，请按实际部署修改；
-- 内置 RapidOCR 模式（可选）：另装 **rapidocr-nvda**（当前 0.5.0，服务 API v1）。它不纳入本仓库，也不随包分发；
+- 内置 RapidOCR 模式（可选）：另装 **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)**（开源项目，当前 0.5.0，服务 API v1）。它不纳入本仓库，也不随包分发；
   只通过其公开服务 API 调用，不改对方配置、不改对方代码。
 
 ## 测试

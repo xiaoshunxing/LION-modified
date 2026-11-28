@@ -68,7 +68,7 @@
 <h1>修改版改动（LION modified 3.3.9）</h1>
 <h2>写在前面</h2>
 <p>本修改版保留了原版的核心体验。区域管理支持多选区与裁剪，朗读调度支持排队，让屏幕上的字幕和对话更稳定、更省心地读出来。</p>
-<p>识别方式二选一：默认使用<strong>外部 PaddleOCR HTTP 服务</strong>（插件本身不带识别引擎，通过 HTTP 与外部服务通信，引擎能独立升级）； 也可以改用<strong>内置 RapidOCR</strong>，直接调用 NVDA 进程内的 rapidocr-nvda 插件，完全离线。3.3.9 还按无障碍规范重构了设置界面。</p>
+<p>识别方式二选一：默认使用<strong>外部 PaddleOCR HTTP 服务</strong>（插件本身不带识别引擎，通过 HTTP 与外部服务通信，引擎能独立升级）； 也可以改用<strong>内置 RapidOCR</strong>，直接调用 NVDA 进程内的 <a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a> 插件，完全离线。3.3.9 还按无障碍规范重构了设置界面。</p>
 <h2>与原版 LION 的关系</h2>
 <table>
 <thead>
@@ -82,7 +82,7 @@
 <tr>
 <td>识别后端</td>
 <td>内置 PaddleOCR-json.exe 子进程</td>
-<td><strong>外部 PaddleOCR HTTP 服务（初始值）/ 内置 RapidOCR（rapidocr-nvda，可选）</strong></td>
+<td><strong>外部 PaddleOCR HTTP 服务（初始值）/ 内置 RapidOCR（<a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a>，可选）</strong></td>
 </tr>
 <tr>
 <td>插件体积</td>
@@ -141,7 +141,7 @@
 <tr>
 <td><strong>内置 RapidOCR</strong></td>
 <td>调用 NVDA 进程内的 rapidocr-nvda 插件（服务 API v1），<strong>完全离线</strong>，不联网、不需要外部服务</td>
-<td>NVDA <strong>2026.3+</strong>；安装并启用 <strong>rapidocr-nvda</strong>（当前 0.5.0）</td>
+<td>NVDA <strong>2026.3+</strong>；安装并启用 <strong><a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a></strong>（开源项目，当前 0.5.0）</td>
 </tr>
 </tbody>
 </table>
@@ -150,6 +150,7 @@
 <li>两种模式<strong>不会自动回退</strong>：内置模式出错时只提示 906/907，需要外部服务时请手动切回「外部 PaddleOCR」。</li>
 <li>切换识别方式保存设置后立即生效，不需要重启 NVDA。</li>
 <li>LION 本身最低仍支持 NVDA 2026.1；但内置模式要求 2026.3+，在 2026.1/2026.2 上只能使用外部服务。</li>
+<li><strong>获取 rapidocr-nvda</strong>：内置模式依赖开源项目 <a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a>（独立 NVDA 插件，不随本插件分发；需 NVDA 2026.3+）。下载、安装与模型导入见其项目主页。</li>
 </ul>
 <h2>内置 RapidOCR</h2>
 <p>选择「内置 RapidOCR」后，该分组只做只读展示，不提供模型选择：</p>
@@ -168,7 +169,7 @@
 <tr>
 <td>未检测到。</td>
 <td>没有找到 rapidocr-nvda 服务</td>
-<td>安装并启用 rapidocr-nvda（需 NVDA 2026.3+）后点「刷新状态」；此时「高级选项…」禁用、参数摘要隐藏</td>
+<td>安装并启用 <a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a>（需 NVDA 2026.3+）后点「刷新状态」；此时「高级选项…」禁用、参数摘要隐藏</td>
 </tr>
 <tr>
 <td>无法读取 RapidOCR 状态。</td>
@@ -210,7 +211,7 @@
 <tr>
 <td><strong>906</strong></td>
 <td>内置识别不可用（rapidocr-nvda 未安装、未启用或在其设置中被禁用）</td>
-<td>安装/启用 rapidocr-nvda 后重启 NVDA；或切回「外部 PaddleOCR」</td>
+<td>安装/启用 <a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a> 后重启 NVDA；或切回「外部 PaddleOCR」</td>
 </tr>
 <tr>
 <td><strong>907</strong></td>
@@ -592,7 +593,7 @@
 <ul>
 <li>原版 LION：作者 Stefan Moisei、Cary-rowen、anmi2004、hwf1324；遵循 GNU GPL v2 或更高版本发布。</li>
 <li>本修改版：<strong>xiaoshunxing</strong> —— 外部 PaddleOCR 服务接入、多选区识别、排队朗读、分区去重、设置面板扩展、正则过滤缺陷修复、精简打包、识别方式与无障碍重构。</li>
-<li>内置 RapidOCR 模式使用独立插件 <strong>rapidocr-nvda</strong>（服务 API v1；作者见其项目），它不随本插件分发，LION 只调用其公开接口。</li>
+<li>内置 RapidOCR 模式使用开源独立插件 <a href="https://github.com/xiaoshunxing/rapidocr-nvda">rapidocr-nvda</a>（服务 API v1；作者见其项目），它不随本插件分发，LION 只调用其公开接口。</li>
 <li>许可证：GNU GPL v2 或更高版本（与原版一致）。</li>
 </ul>
 <p>原版的功能设计与界面归原作者所有；本修改版主要改动识别后端通信、区域选取与朗读调度。</p>

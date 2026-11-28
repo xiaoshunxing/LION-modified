@@ -659,6 +659,51 @@ class BadgeAttributionTests(unittest.TestCase):
 		self.assertIsNone(LEGACY_DECLARATION.search(manifest), "lite manifest 仍有旧 AI 声明")
 
 
+RAPIDOCR_PROJECT_URL = "https://github.com/xiaoshunxing/rapidocr-nvda"
+
+
+class RapidOcrProjectLinkTests(unittest.TestCase):
+	"""内置 RapidOCR 依赖已开源：公开文档必须给出 rapidocr-nvda 的超链接。"""
+
+	DOCS = (
+		"README.md",
+		"CHANGELOG.md",
+		"NOTICE.md",
+		"CONTRIBUTING.md",
+		"SECURITY.md",
+		"AGENTS.md",
+		"docs/发布流程.md",
+		"docs/开发文档-中文.md",
+		"docs/DevGuide-EN.md",
+		"docs/release-notes/v3.3.9.md",
+	)
+	MANUALS = (
+		"src/doc/zh_CN/readme.md",
+		"src/doc/en/readme.md",
+		"variants/lite/src/doc/zh_CN/readme.md",
+		"variants/lite/src/doc/en/readme.md",
+	)
+
+	def testPublicDocsLinkProject(self):
+		for relative in self.DOCS:
+			with self.subTest(path=relative):
+				with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
+					text = handle.read()
+				self.assertIn(
+					"](%s)" % RAPIDOCR_PROJECT_URL,
+					text,
+					f"{relative} 必须链接 rapidocr-nvda 开源项目",
+				)
+
+	def testManualsLinkProject(self):
+		for relative in self.MANUALS:
+			with self.subTest(path=relative):
+				with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
+					text = handle.read()
+				self.assertIn("](%s)" % RAPIDOCR_PROJECT_URL, text)
+				self.assertIn("rapidocr-nvda", text)
+
+
 class InstallTasksTests(unittest.TestCase):
 	"""installTasks.py：安装时把配置节登记为 base-only（NVDA 2026.3+）。"""
 

@@ -29,7 +29,7 @@
 | 选项 | 行为 | 要求 |
 |---|---|---|
 | **外部 PaddleOCR**（初始值） | 连接单独运行的 PaddleOCR HTTP 服务，行为与上一版相同 | NVDA 2026.1+；需要自行部署服务 |
-| **内置 RapidOCR** | 调用 NVDA 进程内的 rapidocr-nvda 插件（服务 API v1），**完全离线**，不联网、不需要外部服务 | NVDA **2026.3+**；安装并启用 **rapidocr-nvda**（当前 0.5.0） |
+| **内置 RapidOCR** | 调用 NVDA 进程内的 rapidocr-nvda 插件（服务 API v1），**完全离线**，不联网、不需要外部服务 | NVDA **2026.3+**；安装并启用 **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)**（开源项目，当前 0.5.0） |
 
 - 设置面板共五个命名分组：**识别方式 / 当前后端 / 识别引擎参数 / 识别区域 / 朗读与过滤**。
   「当前后端」分组只显示当前选中的那一个：外部模式显示「外部 PaddleOCR 服务」，内置模式显示「内置 RapidOCR」；
@@ -37,6 +37,7 @@
 - 两种模式**不会自动回退**：内置模式出错时只提示 906/907，需要外部服务时请手动切回「外部 PaddleOCR」。
 - 切换识别方式保存设置后立即生效，不需要重启 NVDA。
 - lite 自身最低仍支持 NVDA 2026.1；内置模式要求 2026.3+。
+- **获取 rapidocr-nvda**：内置模式依赖开源项目 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)（独立 NVDA 插件，不随本插件分发；需 NVDA 2026.3+）。下载、安装与模型导入见其项目主页。
 
 ## 内置 RapidOCR
 
@@ -46,7 +47,7 @@
 
 | 状态行 | 含义 | 下一步 |
 |---|---|---|
-| 未检测到。 | 没有找到 rapidocr-nvda 服务 | 安装并启用 rapidocr-nvda（需 NVDA 2026.3+）后点「刷新状态」；此时「高级选项…」禁用、参数摘要隐藏 |
+| 未检测到。 | 没有找到 rapidocr-nvda 服务 | 安装并启用 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)（需 NVDA 2026.3+）后点「刷新状态」；此时「高级选项…」禁用、参数摘要隐藏 |
 | 无法读取 RapidOCR 状态。 | 读取对方状态时出错或返回空 | 点「刷新状态」重试；仍失败请查看 NVDA 日志 |
 | RapidOCR 已在设置中禁用。 | 对方插件里禁用了服务 | 在 设置 → RapidOCR 中启用服务，再点「刷新状态」 |
 | 未就绪：没有可用的检测或识别模型。 | 缺少可用的检测或识别模型 | 在 设置 → RapidOCR 中导入或选择模型，再点「刷新状态」 |
@@ -64,7 +65,7 @@
 
 | 提示 | 含义 | 处理 |
 |---|---|---|
-| **906** | 内置识别不可用（rapidocr-nvda 未安装、未启用或在其设置中被禁用） | 安装/启用 rapidocr-nvda 后重启 NVDA；或切回「外部 PaddleOCR」 |
+| **906** | 内置识别不可用（rapidocr-nvda 未安装、未启用或在其设置中被禁用） | 安装/启用 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) 后重启 NVDA；或切回「外部 PaddleOCR」 |
 | **907** | 内置模型不可用（没有可用的检测/识别模型，或模型校验失败） | 在 设置 → RapidOCR 中导入或选择模型后重试 |
 
 内置模式**不会自动回退**到外部服务；语音只提示错误码与简短原因，细节写 NVDA 日志。
@@ -185,7 +186,7 @@ NVDA 2026.1/2026.2 没有这个机制，设置仍会写进当前激活的配置�
 - 基于 [LION](https://github.com/anmi2004/LION)（作者：Stefan Moisei、Cary-rowen、anmi2004、hwf1324）修改。
 - 遵循 **GNU GPL v2 或更高版本**（GPL-2.0-or-later），完整协议见插件包或仓库中的 `COPYING.txt`。
 - 原版作者信息完整保留；lite 版与界面文案整理：xiaoshunxing。
-- 内置 RapidOCR 模式使用独立插件 **rapidocr-nvda**（服务 API v1；作者见其项目），它不随本插件分发，LION 只调用其公开接口。
+- 内置 RapidOCR 模式使用开源独立插件 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)（服务 API v1；作者见其项目），它不随本插件分发，LION 只调用其公开接口。
 - 本插件基于 LION 修改，与 NV Access 及原版作者没有隶属关系。
 
 [![powered by dsh](../dsh-badge.png)](https://github.com/deepseek-ai/deepseek-harness)

@@ -18,7 +18,7 @@
 
 - 识别后端由内置 PaddleOCR-json 改为**外部 PaddleOCR HTTP 服务**（`ocrClient.py`）；
 - 新增**识别方式**二选一：外部 PaddleOCR / NVDA 进程内的 RapidOCR 插件（`builtinParams.py`、
-  `advancedDialog.py`；只调用 rapidocr-nvda 的公开服务 API，不修改、不打包对方）；
+  `advancedDialog.py`；只调用 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) 的公开服务 API，不修改、不打包对方）；
 - 多识别区域、分区去重策略、排队朗读（完整版）；
 - 自定义模型/OCR 端点与模型列表发现；
 - 界面按无障碍规范重构（命名分组、前置标签、高级参数页签）；
@@ -44,7 +44,7 @@
 | Pillow（PIL） | HPND / PIL license | **不打包**；运行时使用 NVDA 自带的 PIL 截图/编码 |
 | configobj（vendored，仅测试用） | BSD-3-Clause | `tests/vendor/configobj/`，只用于离线测试解析 manifest/confspec，**不进入插件包**；许可见 `tests/vendor/configobj/LICENSE` |
 | PaddleOCR / PaddleX | Apache-2.0 | 外部 HTTP 服务，**不随插件分发**；由你自行部署 |
-| rapidocr-nvda（可选） | GPL-2.0-or-later | **可选的独立 NVDA 插件，不随本插件分发**；LION 只调用其公开服务 API（服务 API v1）读取模型状态与识别，不修改、不打包对方 |
+| [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)（可选） | GPL-2.0-or-later | **可选的独立 NVDA 插件（已开源），不随本插件分发**；LION 只调用其公开服务 API（服务 API v1）读取模型状态与识别，不修改、不打包对方 |
 | Python 标准库 | PSF License | 插件只依赖标准库 |
 
 ## 源码提供

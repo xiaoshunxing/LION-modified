@@ -5,7 +5,7 @@
 
 ## 3.3.9
 
-- 新增「识别方式」二选一：**外部 PaddleOCR**（HTTP 服务，默认，行为与 3.3.8 相同）/ **内置 RapidOCR**（调用 NVDA 进程内的 rapidocr-nvda，服务 API v1，完全离线；要求 NVDA 2026.3+ 并安装 rapidocr-nvda，插件最低版本仍是 2026.1）。
+- 新增「识别方式」二选一：**外部 PaddleOCR**（HTTP 服务，默认，行为与 3.3.8 相同）/ **内置 RapidOCR**（调用 NVDA 进程内的 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)，服务 API v1，完全离线；要求 NVDA 2026.3+ 并安装 rapidocr-nvda，插件最低版本仍是 2026.1）。
 - 内置 RapidOCR 只读显示当前检测/识别模型与就绪状态；模型与语言请在 **设置 → RapidOCR** 中修改。LION 不写对方配置，也不做按次模型选择（RapidOCR 官方用法：模型/语言是构造参数）。
 - 基础项外露：最低识别分数、检测最长边、请求超时。其余 **19 项** rapidocr-nvda 公开调用参数放进 **「高级选项…」** 对话框：4 个页签（图像与全局 / 文本检测 / 方向分类与识别 / 引擎与线程）；数值 **-1** 或「跟随官方」= 不写入参数；若 RapidOCR 自己的高级参数锁定了同一项，以 RapidOCR 为准。
 - 界面无障碍重构：设置面板整理为**五个命名分组**（识别方式 / 当前后端 / 识别引擎参数 / 识别区域 / 朗读与过滤，完整版与 lite 同构）；
@@ -25,8 +25,9 @@
   （`self.Layout()`），不再只布局 StaticBox。
 - 内置模式出错时语音提示 **906**（不可用）/ **907**（模型不可用），**不会自动回退**到外部服务。
 - 高级参数改变可能导致 RapidOCR 重建引擎（其缓存最多 2 个实例），首次加载模型可能较慢；请求超时默认 15 秒可覆盖。
-- 未修改 rapidocr-nvda（当前 0.5.0，服务 API v1），LION 只消费其公开接口；内网/离线场景不再需要外部 OCR 服务。
+- 未修改 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)（当前 0.5.0，服务 API v1），LION 只消费其公开接口；内网/离线场景不再需要外部 OCR 服务。
 - 识别方式与界面无障碍重构：xiaoshunxing。
+- 文档：补充内置模式依赖的 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) 开源项目链接（四份手册、README、NOTICE、开发文档与发布说明）。
 
 ## 3.3.8
 

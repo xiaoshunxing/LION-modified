@@ -4,7 +4,7 @@
 [![license: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](COPYING.txt)
 
 我们基于 [LION](https://github.com/anmi2004/LION) 修改了识别后端：默认使用
-**外部 PaddleOCR HTTP 服务**，也可选用 NVDA 进程内的 **内置 RapidOCR**（rapidocr-nvda，完全离线）；
+**外部 PaddleOCR HTTP 服务**，也可选用 NVDA 进程内的 **内置 RapidOCR**（[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)，完全离线）；
 并加入多区域识别、分区去重、排队朗读、自定义模型/端点。
 本插件与 NV Access 及原版作者没有隶属关系；许可为 **GPL-2.0-or-later**。
 
@@ -28,7 +28,7 @@
 
 - 定时识别屏幕指定区域，只朗读变化明显的文本；适用于字幕、游戏对话和无法直接读取的界面文字。
 - **识别方式二选一**：**外部 PaddleOCR**（HTTP 服务，默认，行为与 3.3.8 相同）/ **内置 RapidOCR**
-  （调用 NVDA 进程内的 **rapidocr-nvda** 插件，服务 API v1，完全离线）。
+  （调用 NVDA 进程内的 **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)** 插件，服务 API v1，完全离线）。
 - 内置 RapidOCR 只读显示当前检测/识别模型与就绪状态；**模型与语言请在 设置 → RapidOCR 中修改**
   （LION 不写对方配置，也不做按次模型选择）。
 - 基础项外露：最低识别分数、检测最长边、请求超时；其余 **19 项** rapidocr-nvda 公开调用参数在
@@ -40,6 +40,12 @@
 - 外部服务：服务地址 + 模型/端点，支持常见端点或自定义 URL。
 - “测试 / 获取模型”：探活 → 模型列表 → 令牌校验 → 快端点识别测试。
 
+## 相关项目
+
+- [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)：**开源的独立 NVDA 插件**，在 NVDA 进程内提供
+  RapidOCR 离线识别服务（服务 API v1）。本插件的「内置 RapidOCR」模式只调用它的公开接口；它不随本插件分发，
+  模型与语言在其自己的设置中管理。
+
 ## 环境要求
 
 - **LION 本身**：NVDA 2026.1 或更高（2026.3 已测试；配置档案全局化需要 2026.3+）。
@@ -48,11 +54,11 @@
   - `/ocr`：常见快速端点示例，适合屏幕字幕；
   - `/layout-parsing`：文档解析端点示例，较慢，需要加大请求超时；
   - `/ocr-acc`、自定义端点或完整 URL 也可以。
-- **内置 RapidOCR 模式**：NVDA **2026.3+**，并安装启用 **rapidocr-nvda**（当前 0.5.0，服务 API v1，
-  其最低要求也是 NVDA 2026.3）。该模式完全离线，模型与语言在 设置 → RapidOCR 中管理；
+- **内置 RapidOCR 模式**：NVDA **2026.3+**，并安装启用 **[rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)**
+  （开源项目，当前 0.5.0，服务 API v1，其最低要求也是 NVDA 2026.3）。该模式完全离线，模型与语言在 设置 → RapidOCR 中管理；
   出错时提示 906（不可用）/ 907（模型不可用），**不会自动回退**到外部服务。
 - 本插件不自带识别引擎、模型或 Pillow；截图与编码使用 NVDA 自带的库。
-  rapidocr-nvda 是**独立插件，不纳入本仓库、不随包分发**。
+  [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda) 是**开源的独立插件，不纳入本仓库、不随包分发**。
 
 ## 安装
 
@@ -60,7 +66,7 @@
 2. 在 NVDA 中打开该文件安装，重启 NVDA。
 3. 打开 NVDA 菜单 → 选项 → 设置 → **LION 修改版**，在「识别方式」中选择：
    - **外部 PaddleOCR**：填写服务地址、端点与令牌，点“测试 / 获取模型”确认连接；
-   - **内置 RapidOCR**：确认已安装并启用 rapidocr-nvda，面板只读显示模型与就绪状态；需要微调时点「高级选项…」。
+   - **内置 RapidOCR**：确认已安装并启用 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)，面板只读显示模型与就绪状态；需要微调时点「高级选项…」。
 
 详细说明见 [中文手册](src/doc/zh_CN/readme.md) / [English guide](src/doc/en/readme.md)。
 
@@ -103,7 +109,7 @@ AGENTS.md            维护工作流与自动化代理规则（维护者/代理�
 - 许可：**GPL-2.0-or-later**，完整协议见 [COPYING.txt](COPYING.txt)；修改说明与许可信息见 [NOTICE.md](NOTICE.md)。
 - 修改版作者：**xiaoshunxing**（GitHub：[@xiaoshunxing](https://github.com/xiaoshunxing)）。
 - 测试用的 vendored configobj 为 BSD-3-Clause，仅用于测试，不进入插件包。
-- 插件不包含 OCR 引擎、模型或其他二进制依赖；内置模式依赖用户自行安装的 rapidocr-nvda，外部模式依赖自行部署的 PaddleOCR 服务。
+- 插件不包含 OCR 引擎、模型或其他二进制依赖；内置模式依赖用户自行安装的 [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)，外部模式依赖自行部署的 PaddleOCR 服务。
 - 文档与修改版代码由 DeepSeek Harness（dsh）参与创作；上游原文与许可证原文除外，详见 [AI-DISCLOSURE.md](AI-DISCLOSURE.md)。
 
 ## 免责声明
@@ -114,7 +120,8 @@ AGENTS.md            维护工作流与自动化代理规则（维护者/代理�
 
 LION modified is our fork of [LION](https://github.com/anmi2004/LION) for NVDA. It keeps the screen-reader
 workflow but talks to an external PaddleOCR HTTP service by default, and can alternatively call the optional
-built-in **RapidOCR** backend provided by the separate rapidocr-nvda add-on (service API v1, fully offline,
+built-in **RapidOCR** backend provided by the separate [rapidocr-nvda](https://github.com/xiaoshunxing/rapidocr-nvda)
+add-on (service API v1, fully offline,
 NVDA 2026.3+). It adds multiple OCR areas, per-area de-duplication strategies, queued speech, optional merged
 region capture, per-area classic similarity thresholds, a globally fixed settings section on NVDA 2026.3+,
 configurable models/endpoints, and 19 advanced RapidOCR parameters in a four-tab accessible dialog.
